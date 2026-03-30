@@ -17,7 +17,7 @@ set -euo pipefail
 
 TEMPLATE_REPO="lksnext-ai-lab/spec-next-flow"
 TEMPLATE_URL="https://github.com/$TEMPLATE_REPO.git"
-SCRIPT_VERSION="2.5.5" # x-release-please-version
+SCRIPT_VERSION="3.0.0" # x-release-please-version
 
 SPECKIT_FILE="tools/.speckit"
 
@@ -1398,6 +1398,34 @@ update_snf_file() {
     fi
 }
 
+compare_semver() {
+    local left_version="$1" right_version="$2"
+    local semver_pattern='^v?([0-9]+)\.([0-9]+)\.([0-9]+)([-+][0-9A-Za-z.-]+)?$'
+    local left_match=() right_match=()
+
+    if [[ ! "$left_version" =~ $semver_pattern ]] || [[ ! "$right_version" =~ $semver_pattern ]]; then
+        return 2
+    fi
+    left_match=("${BASH_REMATCH[@]}")
+    [[ "$right_version" =~ $semver_pattern ]]
+    right_match=("${BASH_REMATCH[@]}")
+
+    local index
+    for index in 1 2 3; do
+        local left_part="${left_match[$index]}"
+        local right_part="${right_match[$index]}"
+
+        if (( left_part < right_part )); then
+            return 0
+        fi
+        if (( left_part > right_part )); then
+            return 1
+        fi
+    done
+
+    return 3
+}
+
 # ═══════════════════════════════════════════════════════════════
 # INSTALL EXECUTION
 # ═══════════════════════════════════════════════════════════════
@@ -1948,10 +1976,27 @@ invoke_update_flow() {
         exit 1
     fi
 
+    local version_comparison
+    if compare_semver "$local_version" "$remote_version"; then
+        version_comparison=0
+    else
+        version_comparison=$?
+    fi
+    if (( version_comparison == 2 )); then
+        echo ''
+        w_pad "$(printf "${C_RED}Could not compare installed and remote versions. Check tools/.speckit and VERSION format.${C_RESET}")"
+        remove_update_temp
+        exit 1
+    fi
+
     # --check flag: just report and exit
     if $CHECK; then
-        if [[ "$remote_version" == "$local_version" ]]; then
+        if (( version_comparison == 3 )); then
             w_pad "$(printf "${C_GREEN}✓ SPEC Next Flow is up to date (v%s)${C_RESET}" "$local_version")"
+            remove_update_temp
+            exit 0
+        elif (( version_comparison == 1 )); then
+            w_pad "$(printf "${C_YELLOW}Installed version is newer than upstream: v%s -> v%s${C_RESET}" "$local_version" "$remote_version")"
             remove_update_temp
             exit 0
         else
@@ -1961,7 +2006,7 @@ invoke_update_flow() {
         fi
     fi
 
-    if [[ "$remote_version" == "$local_version" ]]; then
+    if (( version_comparison == 3 )); then
         echo ''
         w_pad "$(printf "${C_GREEN}✓ SPEC Next Flow is up to date (v%s)${C_RESET}" "$local_version")"
         echo ''
@@ -1973,6 +2018,12 @@ invoke_update_flow() {
             return
         fi
         w_pad "$(printf "${C_YELLOW}--update flag set. Forcing re-application of v%s.${C_RESET}" "$local_version")"
+    elif (( version_comparison == 1 )); then
+        echo ''
+        w_pad "$(printf "${C_YELLOW}Installed version is newer than upstream (v%s > v%s). Skipping update to avoid downgrade.${C_RESET}" "$local_version" "$remote_version")"
+        echo ''
+        remove_update_temp
+        return
     else
         echo ''
         w_pad "$(printf "${C_CYAN}New version available: v%s -> v%s${C_RESET}" "$local_version" "$remote_version")"
@@ -2010,7 +2061,7 @@ invoke_update_flow() {
         fi
 
         local target_label
-        if [[ "$remote_version" == "$local_version" ]]; then
+        if (( version_comparison == 3 )); then
             target_label="Re-apply v${remote_version}"
         else
             target_label="Update to v${remote_version}"

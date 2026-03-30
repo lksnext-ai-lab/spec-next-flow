@@ -2,6 +2,8 @@
   "packages": {
     ".": {
       "release-type": "simple",
+      "include-component-in-tag": false,
+      "include-v-in-tag": true,
       "version-file": "VERSION",
       "extra-files": [
         {

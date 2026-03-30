@@ -32,7 +32,7 @@ $ErrorActionPreference = 'Stop'
 
 $TEMPLATE_REPO  = 'lksnext-ai-lab/spec-next-flow'
 $TEMPLATE_URL   = "https://github.com/${TEMPLATE_REPO}.git"
-$SCRIPT_VERSION = '2.5.5' # x-release-please-version
+$SCRIPT_VERSION = '3.0.0' # x-release-please-version
 
 $SPECKIT_FILE   = 'tools/.speckit'
 
@@ -1290,6 +1290,29 @@ function Update-SnfFile([string]$specDir, [string]$newVersion) {
     }
 }
 
+function Compare-SemVer([string]$leftVersion, [string]$rightVersion) {
+    if ([string]::IsNullOrWhiteSpace($leftVersion) -or [string]::IsNullOrWhiteSpace($rightVersion)) {
+        return $null
+    }
+
+    $leftMatch = [regex]::Match($leftVersion.Trim(), '^v?(\d+)\.(\d+)\.(\d+)(?:[-+][0-9A-Za-z.-]+)?$')
+    $rightMatch = [regex]::Match($rightVersion.Trim(), '^v?(\d+)\.(\d+)\.(\d+)(?:[-+][0-9A-Za-z.-]+)?$')
+
+    if (-not $leftMatch.Success -or -not $rightMatch.Success) {
+        return $null
+    }
+
+    for ($index = 1; $index -le 3; $index++) {
+        $leftPart = [int]$leftMatch.Groups[$index].Value
+        $rightPart = [int]$rightMatch.Groups[$index].Value
+
+        if ($leftPart -lt $rightPart) { return -1 }
+        if ($leftPart -gt $rightPart) { return 1 }
+    }
+
+    return 0
+}
+
 # ===================================================================
 # INSTALL EXECUTION
 # ===================================================================
@@ -1915,10 +1938,22 @@ function Invoke-UpdateFlow([string]$specDir) {
         exit 1
     }
 
+    $versionComparison = Compare-SemVer $localVersion $remoteVersion
+    if ($null -eq $versionComparison) {
+        Write-C ''
+        Write-Pad "${C_RED}Could not compare installed and remote versions. Check tools/.speckit and VERSION format.${C_RESET}" 2
+        Remove-UpdateTemp
+        exit 1
+    }
+
     # --check flag: just report and exit
     if ($Check) {
-        if ($remoteVersion -eq $localVersion) {
+        if ($versionComparison -eq 0) {
             Write-Pad "${C_GREEN}[ok] SPEC Next Flow is up to date (v${localVersion})${C_RESET}" 2
+            Remove-UpdateTemp
+            exit 0
+        } elseif ($versionComparison -lt 0) {
+            Write-Pad "${C_YELLOW}Installed version is newer than upstream: v${localVersion} -> v${remoteVersion}${C_RESET}" 2
             Remove-UpdateTemp
             exit 0
         } else {
@@ -1928,7 +1963,7 @@ function Invoke-UpdateFlow([string]$specDir) {
         }
     }
 
-    if ($remoteVersion -eq $localVersion) {
+    if ($versionComparison -eq 0) {
         Write-C ''
         Write-Pad "${C_GREEN}[ok] SPEC Next Flow is up to date (v${localVersion})${C_RESET}" 2
         Write-C ''
@@ -1940,6 +1975,12 @@ function Invoke-UpdateFlow([string]$specDir) {
             return
         }
         Write-Pad "${C_YELLOW}--Update flag set. Forcing re-application of v${localVersion}.${C_RESET}" 2
+    } elseif ($versionComparison -lt 0) {
+        Write-C ''
+        Write-Pad "${C_YELLOW}Installed version is newer than upstream (v${localVersion} > v${remoteVersion}). Skipping update to avoid downgrade.${C_RESET}" 2
+        Write-C ''
+        Remove-UpdateTemp
+        return
     } else {
         Write-C ''
         Write-Pad "${C_CYAN}New version available: v${localVersion} -> v${remoteVersion}${C_RESET}" 2
@@ -1962,7 +2003,7 @@ function Invoke-UpdateFlow([string]$specDir) {
             [Console]::SetCursorPosition(0, $menuAnchorRow)
         }
 
-        $targetLabel = if ($remoteVersion -eq $localVersion) { "Re-apply v${remoteVersion}" } else { "Update to v${remoteVersion}" }
+        $targetLabel = if ($versionComparison -eq 0) { "Re-apply v${remoteVersion}" } else { "Update to v${remoteVersion}" }
 
         $menuOptions = @(
             $targetLabel,

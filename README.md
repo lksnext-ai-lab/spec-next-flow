@@ -1,6 +1,6 @@
 # SPEC Next Flow
 
-> **Versión:** `2.5.5` — fuente única en [`VERSION`](VERSION) <!-- x-release-please-version -->
+> **Versión:** `3.0.0` — fuente única en [`VERSION`](VERSION) <!-- x-release-please-version -->
 
 Plantilla para crear **especificaciones técnicas** en Markdown con VS Code + GitHub Copilot, siguiendo un flujo agéntico: **Entender → Especificar → RFC → Implementar**, versionado con Git.
 
@@ -13,18 +13,16 @@ Plantilla para crear **especificaciones técnicas** en Markdown con VS Code + Gi
 El script de bootstrap crea automáticamente el workspace completo (spec + codebase + archivo `.code-workspace`), detecta e instala dependencias opcionales y abre VS Code.
 
 ```
-  +==============================================================+
-  |                                                              |
-  |       _____ ____  ___________     __ __ ________             |
-  |      / ___// __ \/ ____/ ___/    / //_//  _/_  __/           |
-  |      \__ \/ /_/ / __/ / /       / ,<   / /  / /              |
-  |     ___/ / ____/ /___/ /___    / /| |_/ /  / /               |
-  |    /____/_/   /_____/\____/   /_/ |_/___/ /_/                |
-  |                                                              |
-  |  Workspace Bootstrap                              v2.X.X     |
-  |  by LKS Next                                                 |
-  |                                                              |
-  +==============================================================+
+   ▄▀▀▀▀ █▀▀▀▄ █▀▀▀▀ ▄▀▀▀▀     █▄  █ █▀▀▀▀ ▀▄ ▄▀ ▀▀█▀▀
+╔══ ▀▀▀▄═█▀▀▀══█▀▀▀══█═════════█═▀▄█═█▀▀▀════█═════█═════════════════════════╗
+║ ▄▄▄▄▀ █     █▄▄▄▄ ▀▄▄▄▄     █   █ █▄▄▄▄ ▄▀ ▀▄   █                          ║
+║                                                                            ║
+║                    ███████╗██╗      ██████╗ ██╗    ██╗                     ║
+║                    ██╔════╝██║     ██╔═══██╗██║    ██║                     ║
+║                    █████╗  ██║     ██║   ██║██║ █╗ ██║                     ║
+║                    ██╔══╝  ██║     ██║   ██║██║███╗██║               v2.X.X║
+║                    ██║     ███████╗╚██████╔╝╚███╔███╔╝          by LKS Next║
+╚════════════════════════════════════════════════════════════════════════════╝
 ```
 
 **Windows (PowerShell):**
@@ -46,6 +44,8 @@ curl -sL https://raw.githubusercontent.com/lksnext-ai-lab/spec-next-flow/main/to
 El script guía por los pasos: nombre del proyecto, directorio base, creación del spec desde el template de GitHub, enlace o creación del codebase, y configuración de venv/extensiones.
 
 En ejecuciones posteriores, si ya existe una instalación (`tools/.speckit`), el bootstrap entra en **modo actualización**: comprueba la versión remota, muestra un menú interactivo (ver changelog, ver archivos afectados, aplicar o saltar) y actualiza solo los archivos del kit sin tocar `docs/spec/**` ni el codebase.
+
+> **Nota de versionado:** el modo update compara la versión instalada con la publicada en `VERSION`, que es la fuente de verdad del proyecto. Los tags/releases de GitHub se consideran artefactos derivados y no se usan para decidir si hay actualización.
 
 Flags adicionales: `--check` (CI: exit 0/1 según estado) · `--update` (forzar reaplicación).
 

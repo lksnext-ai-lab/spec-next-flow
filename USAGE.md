@@ -71,6 +71,8 @@ Si ejecutas el bootstrap en un proyecto con SPEC Next Flow ya instalado (detecta
 - **Nunca toca `docs/spec/**` ni el codebase.**
 - Ofrece recargar VS Code automáticamente.
 
+> **Nota de versionado:** el modo update compara la versión instalada con la publicada en `VERSION`, que es la fuente de verdad del proyecto. Los tags/releases de GitHub se consideran artefactos derivados y no se usan para decidir si hay actualización.
+
 Para CI:
 
 ```bash
