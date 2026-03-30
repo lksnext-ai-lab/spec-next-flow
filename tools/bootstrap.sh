@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # ═══════════════════════════════════════════════════════════════
-#  Spec Kit — Workspace Bootstrap & Update (Unix)
+#  SPEC Next Flow — Workspace Bootstrap & Update (Unix)
 #
 #  First run  : wizard that creates the spec project from the
 #               GitHub template, links (or creates) a codebase
 #               project, generates the VS Code .code-workspace
 #               file, and optionally installs Python/mkdocs deps.
-#  Subsequent : detects the existing SPEC-KIT installation via
-#               tools/.speckit, checks for upstream updates, and
-#               offers an interactive update flow.
+#  Subsequent : detects the existing SPEC Next Flow installation
+#               via tools/.speckit, checks for upstream updates,
+#               and offers an interactive update flow.
 #
 #  Requirements: bash 4+, git.
 #  Optional: gh (GitHub CLI), python3, code (VS Code CLI).
 # ═══════════════════════════════════════════════════════════════
 set -euo pipefail
 
-TEMPLATE_REPO="lksnext-ai-lab/spec-kit-template"
+TEMPLATE_REPO="lksnext-ai-lab/spec-next-flow"
 TEMPLATE_URL="https://github.com/$TEMPLATE_REPO.git"
 SCRIPT_VERSION="2.5.5" # x-release-please-version
 
@@ -69,7 +69,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 # ── TUI geometry ──────────────────────────────────────────
-HEADER_HEIGHT=14
+HEADER_HEIGHT=11
 STEP_AREA_HEIGHT=14
 PROGRESS_HEIGHT=0
 STEP_AREA_TOP=$HEADER_HEIGHT
@@ -130,7 +130,9 @@ cursor_at() {
 
 clear_step_area() {
     if ! $USE_TUI; then
-        clear
+        if ! $YES; then
+            clear
+        fi
         show_header
         return
     fi
@@ -161,103 +163,264 @@ w_pad() {
 # HEADER
 # ═══════════════════════════════════════════════════════════════
 
+get_header_lines() {
+    local content_width=76
+    local version_text="v${SCRIPT_VERSION}"
+    local byline_text='by LKS Next'
+    local top_line='   ▄▀▀▀▀ █▀▀▀▄ █▀▀▀▀ ▄▀▀▀▀     █▄  █ █▀▀▀▀ ▀▄ ▄▀ ▀▀█▀▀'
+    local mid_top=' ▀▀▀▄═█▀▀▀══█▀▀▀══█═════════█═▀▄█═█▀▀▀════█═════█'
+    local mid_bottom=' ▄▄▄▄▀ █     █▄▄▄▄ ▀▄▄▄▄     █   █ █▄▄▄▄ ▄▀ ▀▄   █'
+    local flow1='                    ███████╗██╗      ██████╗ ██╗    ██╗'
+    local flow2='                    ██╔════╝██║     ██╔═══██╗██║    ██║'
+    local flow3='                    █████╗  ██║     ██║   ██║██║ █╗ ██║'
+    local flow4_base='                    ██╔══╝  ██║     ██║   ██║██║███╗██║'
+    local flow5_base='                    ██║     ███████╗╚██████╔╝╚███╔███╔╝'
+
+    local fill version_gap byline_gap mid_bottom_gap bottom_fill
+    local fill_count=$(( 74 - ${#mid_top} ))
+    local mid_bottom_gap_count=$(( content_width - ${#mid_bottom} ))
+    local version_gap_count=$(( content_width - ${#flow4_base} - ${#version_text} ))
+    local byline_gap_count=$(( content_width - ${#flow5_base} - ${#byline_text} ))
+    (( fill_count < 0 )) && fill_count=0
+    (( mid_bottom_gap_count < 0 )) && mid_bottom_gap_count=0
+    (( version_gap_count < 0 )) && version_gap_count=0
+    (( byline_gap_count < 0 )) && byline_gap_count=0
+
+    printf -v fill '%*s' "$fill_count" ''
+    fill=${fill// /═}
+    printf -v mid_bottom_gap '%*s' "$mid_bottom_gap_count" ''
+    printf -v version_gap '%*s' "$version_gap_count" ''
+    printf -v byline_gap '%*s' "$byline_gap_count" ''
+    printf -v bottom_fill '%*s' "$content_width" ''
+    bottom_fill=${bottom_fill// /═}
+
+    printf '%s\n' \
+        "$top_line" \
+        "╔══${mid_top}${fill}╗" \
+        "║${mid_bottom}${mid_bottom_gap}║" \
+        "║$(printf '%*s' "$content_width" '')║" \
+        "║$(printf '%-*s' "$content_width" "$flow1")║" \
+        "║$(printf '%-*s' "$content_width" "$flow2")║" \
+        "║$(printf '%-*s' "$content_width" "$flow3")║" \
+        "║${flow4_base}${version_gap}${version_text}║" \
+        "║${flow5_base}${byline_gap}${byline_text}║" \
+        "╚${bottom_fill}╝"
+}
+
+render_flow_inner() {
+    local inner="$1"
+    local out="" char=""
+
+    for (( i=0; i<${#inner}; i++ )); do
+        char="${inner:i:1}"
+        case "$char" in
+            ' ')
+                out+=" "
+                ;;
+            '█')
+                out+="${C_BOLD}${C_WHITE}${char}${C_RESET}"
+                ;;
+            '╔'|'╗'|'╚'|'╝'|'║'|'═')
+                out+="${C_BOLD}${C_CYAN}${char}${C_RESET}"
+                ;;
+            *)
+                out+="${C_BOLD}${C_WHITE}${char}${C_RESET}"
+                ;;
+        esac
+    done
+
+    printf '%s' "$out"
+}
+
+render_flow_shadow_inner() {
+    local inner="$1"
+    local out="" char=""
+
+    for (( i=0; i<${#inner}; i++ )); do
+        char="${inner:i:1}"
+        if [[ "$char" == ' ' ]]; then
+            out+=" "
+        else
+            out+="${C_BOLD}${C_CYAN}${char}${C_RESET}"
+        fi
+    done
+
+    printf '%s' "$out"
+}
+
+render_header_line() {
+    local idx="$1" line="$2"
+    if (( idx == 0 )); then
+        printf "${C_BOLD}${C_CYAN}%s${C_RESET}" "$line"
+        return
+    fi
+    if (( idx == 9 )); then
+        printf "${C_BOLD}${C_CYAN}%s${C_RESET}" "$line"
+        return
+    fi
+
+    local inner="${line:1:${#line}-2}"
+    if (( idx == 1 || idx == 2 )); then
+        printf "${C_CYAN}%s${C_RESET}${C_BOLD}${C_CYAN}%s${C_RESET}${C_CYAN}%s${C_RESET}" "${line:0:1}" "$inner" "${line: -1}"
+        return
+    fi
+    if (( idx >= 4 && idx <= 8 )); then
+        printf "${C_CYAN}%s${C_RESET}%s${C_CYAN}%s${C_RESET}" "${line:0:1}" "$(render_flow_inner "$inner")" "${line: -1}"
+        return
+    fi
+
+    printf "${C_CYAN}%s${C_RESET}${C_BOLD}${C_WHITE}%s${C_RESET}${C_CYAN}%s${C_RESET}" "${line:0:1}" "$inner" "${line: -1}"
+}
+
+render_shadow_header_line() {
+    local idx="$1" line="$2"
+    if (( idx == 0 || idx == 9 )); then
+        printf "${C_BOLD}${C_CYAN}%s${C_RESET}" "$line"
+        return
+    fi
+
+    local inner="${line:1:${#line}-2}"
+    if (( idx == 1 || idx == 2 )); then
+        printf "${C_CYAN}%s${C_RESET}${C_BOLD}${C_CYAN}%s${C_RESET}${C_CYAN}%s${C_RESET}" "${line:0:1}" "$inner" "${line: -1}"
+        return
+    fi
+    if (( idx >= 4 && idx <= 8 )); then
+        printf "${C_CYAN}%s${C_RESET}%s${C_CYAN}%s${C_RESET}" "${line:0:1}" "$(render_flow_shadow_inner "$inner")" "${line: -1}"
+        return
+    fi
+
+    printf "${C_CYAN}%s${C_RESET}%s${C_CYAN}%s${C_RESET}" "${line:0:1}" "$inner" "${line: -1}"
+}
+
+render_animated_header_char() {
+    local line="$1" idx="$2" position="$3" shadow_only="$4" blank_only="$5"
+    local char="${line:position:1}"
+
+    if [[ "$char" == ' ' ]]; then
+        printf ' '
+        return
+    fi
+    if [[ "$blank_only" == true ]]; then
+        printf ' '
+        return
+    fi
+
+    if (( idx == 0 || idx == 9 )); then
+        printf "${C_BOLD}${C_CYAN}%s${C_RESET}" "$char"
+        return
+    fi
+    if (( idx == 1 || idx == 2 )); then
+        printf "${C_BOLD}${C_CYAN}%s${C_RESET}" "$char"
+        return
+    fi
+
+    if (( position == 0 || position == ${#line} - 1 )); then
+        printf "${C_CYAN}%s${C_RESET}" "$char"
+        return
+    fi
+
+    if (( idx >= 4 && idx <= 8 )); then
+        if [[ "$shadow_only" == true ]]; then
+            printf "${C_BOLD}${C_CYAN}%s${C_RESET}" "$char"
+            return
+        fi
+        case "$char" in
+            '╔'|'╗'|'╚'|'╝'|'║'|'═')
+                printf "${C_BOLD}${C_CYAN}%s${C_RESET}" "$char"
+                ;;
+            *)
+                printf "${C_BOLD}${C_WHITE}%s${C_RESET}" "$char"
+                ;;
+        esac
+        return
+    fi
+
+    printf "${C_BOLD}${C_WHITE}%s${C_RESET}" "$char"
+}
+
+render_wipe_header_line() {
+    local line="$1" idx="$2" visible_width="$3" shadow_only="$4"
+    local out=""
+
+    for (( position=0; position<${#line}; position++ )); do
+        if (( position < visible_width )); then
+            out+="$(render_animated_header_char "$line" "$idx" "$position" "$shadow_only" false)"
+        else
+            out+="$(render_animated_header_char "$line" "$idx" "$position" "$shadow_only" true)"
+        fi
+    done
+
+    printf '%s' "$out"
+}
+
+set_flow_header_state() {
+    local lit="$1"
+
+    for r in 4 5 6 7 8; do
+        tput cup "$r" 0
+        if [[ "$lit" == true ]]; then
+            render_header_line "$r" "${lines[$r]}"
+        else
+            render_shadow_header_line "$r" "${lines[$r]}"
+        fi
+    done
+}
+
 show_boot_animation() {
     printf "${C_HIDE}"
     clear
 
-    # Raw logo lines (62 chars each)
-    local -a logo=(
-        '      _____ ____  ___________     __ __ __________            '
-        '     / ___// __ \/ ____/ ___/    / //_//  _/_  __/            '
-        '     \__ \/ /_/ / __/ / /       / ,<   / /  / /               '
-        '    ___/ / ____/ /___/ /___    / /| |_/ /  / /                '
-        '   /____/_/   /_____/\____/   /_/ |_/___/ /_/                 '
-    )
-    local subtitle='Workspace Bootstrap'
-    local byline='by LKS Next'
-    local pool='@#$%&*=+~:;!?<>{}[]|^/\-_.'
-    local pool_len=${#pool}
-    local border
-    border=$(printf "  ${C_CYAN}${C_BOLD}╔══════════════════════════════════════════════════════════════╗${C_RESET}")
-    local empty_row
-    empty_row=$(printf "  ${C_CYAN}║${C_RESET}                                                              ${C_CYAN}║${C_RESET}")
+    local -a lines=()
+    while IFS= read -r line; do
+        lines+=("$line")
+    done < <(get_header_lines)
 
-    # Draw static frame once
-    echo ''                                  # row 0
-    printf '%b\n' "$border"                  # row 1
-    printf '%b\n' "$empty_row"               # row 2
-    # Logo placeholder rows 3-7
-    for (( r=0; r<5; r++ )); do
-        printf "  ${C_CYAN}║${C_RESET}%62s${C_CYAN}║${C_RESET}\n" ' '
+    local max_width=0
+    for (( r=0; r<${#lines[@]}; r++ )); do
+        tput cup "$r" 0
+        printf '%*s' "${#lines[$r]}" ''
+        (( ${#lines[$r]} > max_width )) && max_width=${#lines[$r]}
     done
-    printf '%b\n' "$empty_row"               # row 8
-    # Subtitle + byline placeholder rows 9-10
-    printf "  ${C_CYAN}║${C_RESET}%62s${C_CYAN}║${C_RESET}\n" ' '
-    printf "  ${C_CYAN}║${C_RESET}%62s${C_CYAN}║${C_RESET}\n" ' '
-    printf '%b\n' "$empty_row"               # row 11
-    printf '%b\n' "$border"                  # row 12
 
-    local logo_start_row=3
-    local sub_row=9
-    local by_row=10
+    local visible_width=0 shadow_only=false
+    for (( sweep=-16; sweep<=max_width+18; sweep+=4 )); do
+        for (( r=0; r<${#lines[@]}; r++ )); do
+            visible_width=$(( sweep - (r * 2) ))
+            (( visible_width < 0 )) && visible_width=0
+            (( visible_width > ${#lines[$r]} )) && visible_width=${#lines[$r]}
+            if (( r >= 4 && r <= 8 )); then shadow_only=true; else shadow_only=false; fi
 
-    # ── Phase 1: Scramble resolve — 12 frames ─────────────────────
-    local -a ratios=(0 0 5 10 18 28 40 52 65 78 88 95)
-    for pct in "${ratios[@]}"; do
-        for (( r=0; r<5; r++ )); do
-            tput cup $(( logo_start_row + r )) 4
-            local line="${logo[$r]}"
-            local len=${#line}
-            local output=''
-            for (( i=0; i<len; i++ )); do
-                local ch="${line:$i:1}"
-                if [[ "$ch" == ' ' ]]; then
-                    output+=' '
-                elif (( RANDOM % 100 < pct )); then
-                    output+="$ch"
-                else
-                    output+="${pool:$(( RANDOM % pool_len )):1}"
-                fi
-            done
-            printf "${C_DIM}%s${C_RESET}" "$output"
+            tput cup "$r" 0
+            render_wipe_header_line "${lines[$r]}" "$r" "$visible_width" "$shadow_only"
         done
-        sleep 0.09
+        sleep 0.018
     done
 
-    # ── Phase 2: Full logo revealed with bold color ───────────────
-    for (( r=0; r<5; r++ )); do
-        tput cup $(( logo_start_row + r )) 4
-        local raw="${logo[$r]}"
-        local spec_part="${raw:0:30}"
-        local kit_part="${raw:30}"
-        printf "${C_BOLD}${C_WHITE}%s${C_RESET}${C_BOLD}${C_CYAN}%s${C_RESET}" "$spec_part" "$kit_part"
-    done
-    sleep 0.2
+    set_flow_header_state false
+    sleep 0.055
+    set_flow_header_state true
+    sleep 0.065
+    set_flow_header_state false
+    sleep 0.035
+    set_flow_header_state true
+    sleep 0.09
+    set_flow_header_state false
+    sleep 0.028
+    set_flow_header_state true
+    sleep 0.07
+    set_flow_header_state false
+    sleep 0.022
+    set_flow_header_state true
 
-    # ── Phase 3: Typewriter subtitle ──────────────────────────────
-    tput cup "$sub_row" 6
-    for (( i=0; i<${#subtitle}; i++ )); do
-        printf "${C_DIM}%s${C_RESET}" "${subtitle:$i:1}"
-        sleep 0.025
-    done
-    # Version number — appears instantly
-    local ver_text="v${SCRIPT_VERSION}"
-    local ver_col=$(( 4 + 62 - ${#ver_text} - 4 ))
-    tput cup "$sub_row" "$ver_col"
-    printf "${C_DIM}%s${C_RESET}" "$ver_text"
-    sleep 0.1
-
-    # ── Phase 4: Typewriter byline ────────────────────────────────
-    tput cup "$by_row" 6
-    for (( i=0; i<${#byline}; i++ )); do
-        printf "${C_DIM}%s${C_RESET}" "${byline:$i:1}"
-        sleep 0.03
+    for (( r=0; r<${#lines[@]}; r++ )); do
+        tput cup "$r" 0
+        render_header_line "$r" "${lines[$r]}"
     done
 
-    sleep 0.4
+    sleep 0.16
 
     # Move cursor past the frame
-    tput cup 13 0
+    tput cup "${#lines[@]}" 0
     printf "${C_SHOW}"
 }
 
@@ -267,27 +430,24 @@ show_header() {
         HEADER_ANIMATED=true
         show_boot_animation
         # Animation already drew the full header — pad to fixed height
-        local header_lines=13
+        local header_lines=10
         for (( i=header_lines; i<HEADER_HEIGHT; i++ )); do echo ''; done
         return
     fi
     $USE_TUI && clear
 
-    echo ''
-    printf "  ${C_CYAN}${C_BOLD}╔══════════════════════════════════════════════════════════════╗${C_RESET}\n"
-    printf "  ${C_CYAN}║${C_RESET}                                                              ${C_CYAN}║${C_RESET}\n"
-    printf "  ${C_CYAN}║${C_RESET}      ${C_BOLD}${C_WHITE}_____ ____  ___________${C_RESET}     ${C_BOLD}${C_CYAN}__ __ __________${C_RESET}            ${C_CYAN}║${C_RESET}\n"
-    printf "  ${C_CYAN}║${C_RESET}     ${C_BOLD}${C_WHITE}/ ___// __ \\/ ____/ ___/${C_RESET}    ${C_BOLD}${C_CYAN}/ //_//  _/_  __/${C_RESET}            ${C_CYAN}║${C_RESET}\n"
-    printf "  ${C_CYAN}║${C_RESET}     ${C_BOLD}${C_WHITE}\\__ \\/ /_/ / __/ / /${C_RESET}       ${C_BOLD}${C_CYAN}/ ,<   / /  / /${C_RESET}               ${C_CYAN}║${C_RESET}\n"
-    printf "  ${C_CYAN}║${C_RESET}    ${C_BOLD}${C_WHITE}___/ / ____/ /___/ /___${C_RESET}    ${C_BOLD}${C_CYAN}/ /| |_/ /  / /${C_RESET}                ${C_CYAN}║${C_RESET}\n"
-    printf "  ${C_CYAN}║${C_RESET}   ${C_BOLD}${C_WHITE}/____/_/   /_____/\\____/${C_RESET}   ${C_BOLD}${C_CYAN}/_/ |_/___/ /_/${C_RESET}                 ${C_CYAN}║${C_RESET}\n"
-    printf "  ${C_CYAN}║${C_RESET}                                                              ${C_CYAN}║${C_RESET}\n"
-    printf "  ${C_CYAN}║${C_RESET}  ${C_DIM}Workspace Bootstrap${C_RESET}                              ${C_DIM}v${SCRIPT_VERSION}${C_RESET}     ${C_CYAN}║${C_RESET}\n"
-    printf "  ${C_CYAN}║${C_RESET}  ${C_DIM}by LKS Next${C_RESET}                                                   ${C_CYAN}║${C_RESET}\n"
-    printf "  ${C_CYAN}║${C_RESET}                                                              ${C_CYAN}║${C_RESET}\n"
-    printf "  ${C_CYAN}${C_BOLD}╚══════════════════════════════════════════════════════════════╝${C_RESET}\n"
+    local -a lines=()
+    while IFS= read -r line; do
+        lines+=("$line")
+    done < <(get_header_lines)
+
+    for (( r=0; r<${#lines[@]}; r++ )); do
+        render_header_line "$r" "${lines[$r]}"
+        printf '\n'
+    done
+
     # Pad header to fixed height
-    local header_lines=13
+    local header_lines=${#lines[@]}
     for (( i=header_lines; i<HEADER_HEIGHT; i++ )); do echo ''; done
 }
 
@@ -430,6 +590,11 @@ read_value() {
     shift 7 2>/dev/null || true
     local summaries=("$@")
 
+    if $YES && [[ -n "$default" ]]; then
+        printf '%s\n' "$default"
+        return 0
+    fi
+
     local display_default=""
     [[ -n "$default" ]] && display_default=" $(printf "${C_DIM}[%s]${C_RESET}" "$default")"
     if [[ -n "$step_title" ]] && [[ -t 0 ]]; then
@@ -498,6 +663,10 @@ read_yesno() {
     shift 6 2>/dev/null || true
     local summaries=("$@")
 
+    if $YES; then
+        [[ "$default" == "true" ]] && return 0 || return 1
+    fi
+
     local yn_hint
     [[ "$default" == "true" ]] && yn_hint="Y/n" || yn_hint="y/N"
     if [[ -n "$step_title" ]] && [[ -t 0 ]] && [[ -t 1 ]]; then
@@ -549,6 +718,8 @@ read_yesno() {
 }
 
 read_continue() {
+    $YES && return 0
+
     echo ''
     printf "  ${C_DIM}%s${C_RESET}\n" "Enter  Continue"
     read -r _
@@ -591,6 +762,8 @@ read_interactive_choice() {
 
     local opt_count=${#options[@]}
     local selected=$default_idx
+
+    $YES && { echo "$default_idx"; return; }
 
     # Fallback if not a terminal
     if [[ ! -t 0 ]] || [[ ! -t 1 ]]; then
@@ -711,11 +884,19 @@ get_tool_version() {
     local cmd="$1"; shift
     if command -v "$cmd" &>/dev/null; then
         local out
-        out=$("$cmd" "$@" 2>&1 | head -1)
-        echo "$out" | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1
+        out=$("$cmd" "$@" 2>&1 | head -1 || true)
+        echo "$out" | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1 || true
     else
         echo ''
     fi
+}
+
+has_tool() {
+    command -v "$1" >/dev/null 2>&1
+}
+
+template_repo_ready() {
+    git ls-remote --exit-code "$TEMPLATE_URL" >/dev/null 2>&1
 }
 
 test_prerequisites() {
@@ -733,10 +914,11 @@ test_prerequisites() {
         all_good=false
     fi
 
-    HAS_CODE=$(get_tool_version code --version)
-    if [[ -n "$HAS_CODE" ]]; then
-        w_pad "$(printf "${C_GREEN}✓${C_RESET} VS Code ${C_DIM}%s${C_RESET}" "$HAS_CODE")" 4
+    if has_tool code; then
+        HAS_CODE='available'
+        w_pad "$(printf "${C_GREEN}✓${C_RESET} VS Code CLI ${C_DIM}available${C_RESET}")" 4
     else
+        HAS_CODE=''
         w_pad "$(printf "${C_YELLOW}○ VS Code — not found (optional)${C_RESET}")" 4
     fi
 
@@ -777,6 +959,11 @@ get_project_config() {
     local bd_default
     bd_default="$(pwd)"
     local sub_step=0
+
+    if $YES; then
+        name_default="$(basename "$bd_default" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9_-]/-/g; s/^-//; s/-$//')"
+        [[ -z "$name_default" ]] && name_default='my-project'
+    fi
 
     while true; do
         local slug=''
@@ -854,7 +1041,7 @@ get_spec_config() {
         local gh_label gh_hint default_choice
         if [[ -n "$HAS_GH" ]]; then
             gh_label="Create from GitHub template"
-            gh_hint="Creates a new private/public repo in your GitHub org using the spec-kit-template. Requires the GitHub CLI (gh) to be installed and authenticated."
+            gh_hint="Creates a new private/public repo in your GitHub org using the spec-next-flow. Requires the GitHub CLI (gh) to be installed and authenticated."
             default_choice=1
         else
             gh_label="Create from GitHub template (gh not found)"
@@ -872,7 +1059,7 @@ get_spec_config() {
             "Use existing spec repo" \
             -- \
             "$gh_hint" \
-            "Clones the spec-kit-template repo and reinitializes git history. You get a fresh local repo that you can push to any remote later. Best for GitLab, Bitbucket, or Azure DevOps." \
+            "Clones the spec-next-flow repo and reinitializes git history. You get a fresh local repo that you can push to any remote later. Best for GitLab, Bitbucket, or Azure DevOps." \
             "Point to a spec repo already cloned on your machine. The bootstrap will link it to the workspace without modifying it.")
 
         if [[ "$choice" == "-1" ]]; then STEP_RESULT='back'; return; fi
@@ -943,9 +1130,11 @@ get_codebase_config() {
         show_progress_bar
 
         local choice
+        local default_choice=0
+        $YES && default_choice=3
         choice=$(read_interactive_choice \
             "How do you want to set up the codebase project?" \
-            0 \
+            "$default_choice" \
             --allow-back \
             "Existing local repo" \
             "Clone from URL" \
@@ -1040,7 +1229,7 @@ get_extras_config() {
         [[ $rc -eq 0 ]] && INSTALL_EXT=true
         if ! $NO_OPEN; then
             rc=0
-            read_yesno 'Open VS Code when done?' true true 'Optional setup' '' 'Y/N Confirm   Esc Back' || rc=$?
+            read_yesno 'Open VS Code when done?' false true 'Optional setup' '' 'Y/N Confirm   Esc Back' || rc=$?
             if [[ $rc -eq 2 ]]; then STEP_RESULT='back'; return; fi
             [[ $rc -eq 0 ]] && OPEN_VSCODE=true
         fi
@@ -1131,7 +1320,9 @@ write_task_detail() {
 
 show_exec_progress() {
     local done_count="$1" total="$2" label="$3"
-    $USE_TUI || return
+    if ! $USE_TUI; then
+        return 0
+    fi
     local pct=$(( done_count * 100 / total ))
     local filled=$(( done_count * 40 / total ))
     local empty=$(( 40 - filled ))
@@ -1155,7 +1346,7 @@ python_cmd() {
 # .speckit FILE MANAGEMENT
 # ═══════════════════════════════════════════════════════════════
 
-write_speckit_file() {
+write_snf_file() {
     local spec_dir="$1" mode="$2"
     local file_path="${spec_dir}/${SPECKIT_FILE}"
     local now
@@ -1187,14 +1378,14 @@ EOF
     fi
 }
 
-get_speckit_version() {
+get_snf_version() {
     local spec_dir="$1"
     local file_path="${spec_dir}/${SPECKIT_FILE}"
     if [[ ! -f "$file_path" ]]; then echo ""; return; fi
     grep '"version"' "$file_path" | head -1 | sed 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/'
 }
 
-update_speckit_file() {
+update_snf_file() {
     local spec_dir="$1" new_version="$2"
     local file_path="${spec_dir}/${SPECKIT_FILE}"
     if [[ ! -f "$file_path" ]]; then return; fi
@@ -1239,6 +1430,10 @@ invoke_setup() {
             write_task 'Creating spec repo from GitHub template'
             local full_name="${SPEC_ORG}/${SPEC_NAME}"
             if ! $DRY_RUN; then
+                if ! template_repo_ready; then
+                    w_pad "$(printf "${C_RED}Template repo '%s' has no refs or is unreachable. Push initial content before using template mode, or use an existing spec repo.${C_RESET}" "$TEMPLATE_REPO")"
+                    exit 1
+                fi
                 pushd "$BASE_DIR" >/dev/null
                 gh repo create "$full_name" \
                     --template "$TEMPLATE_REPO" \
@@ -1252,13 +1447,21 @@ invoke_setup() {
         clone)
             write_task 'Cloning spec template'
             if ! $DRY_RUN; then
+                if ! template_repo_ready; then
+                    w_pad "$(printf "${C_RED}Template repo '%s' has no refs or is unreachable. Push initial content before using clone mode, or use an existing spec repo.${C_RESET}" "$TEMPLATE_REPO")"
+                    exit 1
+                fi
                 pushd "$BASE_DIR" >/dev/null
                 git clone "$TEMPLATE_URL" "$SPEC_NAME" 2>&1 >/dev/null
+                if [[ -z "$(find "$spec_dir" -mindepth 1 -maxdepth 1 ! -name '.git' -print -quit 2>/dev/null)" ]]; then
+                    w_pad "$(printf "${C_RED}Template repo '%s' cloned without files. Push initial content before using clone mode, or use an existing spec repo.${C_RESET}" "$TEMPLATE_REPO")"
+                    exit 1
+                fi
                 rm -rf "$spec_dir/.git"
                 pushd "$spec_dir" >/dev/null
                 git init -q
                 git add -A
-                git commit -m 'chore: init from spec-kit-template' -q
+                git commit -m 'chore: init from spec-next-flow' -q
                 popd >/dev/null
                 popd >/dev/null
             fi
@@ -1375,7 +1578,7 @@ WSJSON
 
     # ── .speckit control file ──────────────────────────
     write_task 'Generating version control file'
-    write_speckit_file "$spec_dir" "$SPEC_MODE"
+    write_snf_file "$spec_dir" "$SPEC_MODE"
     write_task 'Generating version control file' 'done'
     write_task_detail "$SPECKIT_FILE"
     (( tasks_done++ )) || true
@@ -1468,8 +1671,8 @@ show_install_summary() {
     printf "  ${C_GREEN}║${C_RESET}                                                              ${C_GREEN}║${C_RESET}\n"
     printf "  ${C_GREEN}╠══════════════════════════════════════════════════════════════╣${C_RESET}\n"
     printf "  ${C_GREEN}║${C_RESET}                                                              ${C_GREEN}║${C_RESET}\n"
-    printf "  ${C_GREEN}║${C_RESET}  ${C_BOLD}SPEC KIT${C_RESET} by ${C_CYAN}LKS Next${C_RESET}                                       ${C_GREEN}║${C_RESET}\n"
-    printf "  ${C_GREEN}║${C_RESET}  ${C_DIM}Thank you for using SPEC KIT!${C_RESET}                               ${C_GREEN}║${C_RESET}\n"
+    printf "  ${C_GREEN}║${C_RESET}  ${C_BOLD}SPEC Next Flow${C_RESET} by ${C_CYAN}LKS Next${C_RESET}                                  ${C_GREEN}║${C_RESET}\n"
+    printf "  ${C_GREEN}║${C_RESET}  ${C_DIM}Thank you for using SPEC Next Flow!${C_RESET}                      ${C_GREEN}║${C_RESET}\n"
     printf "  ${C_GREEN}║${C_RESET}                                                              ${C_GREEN}║${C_RESET}\n"
     printf "  ${C_GREEN}${C_BOLD}╚══════════════════════════════════════════════════════════════╝${C_RESET}\n"
     echo ''
@@ -1491,7 +1694,7 @@ get_remote_version() {
 
     # Strategy 2: shallow clone (universal fallback)
     if [[ -z "$remote_version" ]]; then
-        UPDATE_TMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/speckit-update-XXXXXXXX")
+        UPDATE_TMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/snf-update-XXXXXXXX")
         git clone --depth 1 --filter=blob:none --sparse "$TEMPLATE_URL" "$UPDATE_TMP_DIR" 2>/dev/null || true
         if [[ -d "$UPDATE_TMP_DIR" ]]; then
             pushd "$UPDATE_TMP_DIR" >/dev/null 2>&1
@@ -1556,7 +1759,7 @@ get_update_source() {
         return
     fi
 
-    UPDATE_TMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/speckit-update-XXXXXXXX")
+    UPDATE_TMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/snf-update-XXXXXXXX")
     git clone --depth 1 "$TEMPLATE_URL" "$UPDATE_TMP_DIR" 2>/dev/null || true
     echo "$UPDATE_TMP_DIR"
 }
@@ -1594,7 +1797,7 @@ invoke_update() {
     local spec_dir="$1" source_dir="$2"
 
     echo ''
-    w_pad "$(printf "${C_BOLD}${C_WHITE}Updating SPEC-KIT...${C_RESET}")"
+    w_pad "$(printf "${C_BOLD}${C_WHITE}Updating SPEC Next Flow...${C_RESET}")"
     w_pad "$(printf "${C_DIM}%s${C_RESET}" "$(printf '─%.0s' {1..56})")"
     echo ''
 
@@ -1705,8 +1908,8 @@ show_update_summary() {
     printf "  ${tc}║${C_RESET}                                                              ${tc}║${C_RESET}\n"
     printf "  ${tc}╠══════════════════════════════════════════════════════════════╣${C_RESET}\n"
     printf "  ${tc}║${C_RESET}                                                              ${tc}║${C_RESET}\n"
-    printf "  ${tc}║${C_RESET}  ${C_BOLD}SPEC KIT${C_RESET} by ${C_CYAN}LKS Next${C_RESET}                                       ${tc}║${C_RESET}\n"
-    printf "  ${tc}║${C_RESET}  ${C_DIM}Thank you for using SPEC KIT!${C_RESET}                               ${tc}║${C_RESET}\n"
+    printf "  ${tc}║${C_RESET}  ${C_BOLD}SPEC Next Flow${C_RESET} by ${C_CYAN}LKS Next${C_RESET}                                  ${tc}║${C_RESET}\n"
+    printf "  ${tc}║${C_RESET}  ${C_DIM}Thank you for using SPEC Next Flow!${C_RESET}                      ${tc}║${C_RESET}\n"
     printf "  ${tc}║${C_RESET}                                                              ${tc}║${C_RESET}\n"
     printf "  ${tc}${C_BOLD}╚══════════════════════════════════════════════════════════════╝${C_RESET}\n"
     echo ''
@@ -1719,10 +1922,10 @@ show_update_summary() {
 invoke_update_flow() {
     local spec_dir="$1"
     local local_version
-    local_version=$(get_speckit_version "$spec_dir")
+    local_version=$(get_snf_version "$spec_dir")
 
     echo ''
-    w_pad "$(printf "${C_BOLD}Existing SPEC-KIT project detected${C_RESET}")"
+    w_pad "$(printf "${C_BOLD}Existing SPEC Next Flow project detected${C_RESET}")"
     w_pad "$(printf "${C_DIM}Installed: v%s${C_RESET}" "$local_version")"
     echo ''
     w_pad "$(printf "${C_DIM}Checking for updates...${C_RESET}")"
@@ -1734,7 +1937,7 @@ invoke_update_flow() {
         exit 1
     fi
     HAS_GH=$(get_tool_version gh --version)
-    HAS_CODE=$(get_tool_version code --version)
+    if has_tool code; then HAS_CODE='available'; else HAS_CODE=''; fi
 
     local remote_version
     remote_version=$(get_remote_version)
@@ -1748,7 +1951,7 @@ invoke_update_flow() {
     # --check flag: just report and exit
     if $CHECK; then
         if [[ "$remote_version" == "$local_version" ]]; then
-            w_pad "$(printf "${C_GREEN}✓ SPEC-KIT is up to date (v%s)${C_RESET}" "$local_version")"
+            w_pad "$(printf "${C_GREEN}✓ SPEC Next Flow is up to date (v%s)${C_RESET}" "$local_version")"
             remove_update_temp
             exit 0
         else
@@ -1760,10 +1963,10 @@ invoke_update_flow() {
 
     if [[ "$remote_version" == "$local_version" ]]; then
         echo ''
-        w_pad "$(printf "${C_GREEN}✓ SPEC-KIT is up to date (v%s)${C_RESET}" "$local_version")"
+        w_pad "$(printf "${C_GREEN}✓ SPEC Next Flow is up to date (v%s)${C_RESET}" "$local_version")"
         echo ''
-        w_pad "$(printf "${C_BOLD}SPEC KIT${C_RESET} by ${C_CYAN}LKS Next${C_RESET}")"
-        w_pad "$(printf "${C_DIM}Thank you for using SPEC KIT!${C_RESET}")"
+        w_pad "$(printf "${C_BOLD}SPEC Next Flow${C_RESET} by ${C_CYAN}LKS Next${C_RESET}")"
+        w_pad "$(printf "${C_DIM}Thank you for using SPEC Next Flow!${C_RESET}")"
         echo ''
         if ! $UPDATE; then
             remove_update_temp
@@ -1824,7 +2027,7 @@ invoke_update_flow() {
             -- \
             "Updates all managed files: agents, skills, prompts, instructions, docs/kit, tools, and config files. Your spec documents (docs/spec/**) and codebase will NOT be modified." \
             "Shows the changelog entries between your installed version (v${local_version}) and the available version (v${remote_version})." \
-            "Shows which files in your project will be overwritten by the update. Only managed SPEC-KIT files are affected." \
+            "Shows which files in your project will be overwritten by the update. Only managed SPEC Next Flow files are affected." \
             "Exit without making any changes. You can run the bootstrap again later to update.")
 
         case "$menu_choice" in
@@ -1881,7 +2084,7 @@ invoke_update_flow() {
                 fi
 
                 invoke_update "$spec_dir" "$source_dir"
-                update_speckit_file "$spec_dir" "$remote_version"
+                update_snf_file "$spec_dir" "$remote_version"
                 remove_update_temp
                 show_update_summary "$local_version" "$remote_version"
 
@@ -1928,7 +2131,7 @@ invoke_update_flow() {
             2)
                 # VIEW FILES THAT WILL CHANGE
                 echo ''
-                printf "  ${C_CYAN}+--- Files managed by SPEC-KIT ---+${C_RESET}\n"
+                printf "  ${C_CYAN}+--- Files managed by SPEC Next Flow ---+${C_RESET}\n"
                 for mp in "${MANAGED_PATHS[@]}"; do
                     local full_path="${spec_dir}/${mp}"
                     if [[ -d "$full_path" ]]; then
@@ -1968,9 +2171,9 @@ detect_mode() {
     script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     local spec_dir
     spec_dir="$(dirname "$script_dir")"
-    local speckit_path="${spec_dir}/${SPECKIT_FILE}"
+    local snf_path="${spec_dir}/${SPECKIT_FILE}"
 
-    if [[ -f "$speckit_path" ]]; then
+    if [[ -f "$snf_path" ]]; then
         RUN_MODE="update"
         echo "$spec_dir"
     else

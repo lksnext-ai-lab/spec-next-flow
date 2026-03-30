@@ -1,6 +1,6 @@
 ﻿# Estructura del repositorio
 
-Este documento describe la organización del repositorio `spec-kit-template`, separando claramente:
+Este documento describe la organización del repositorio de SPEC Next Flow, separando claramente:
 
 - la **especificación** que se redacta para un proyecto (`docs/spec/`)
 - y la **guía del sistema** (`docs/kit/`)

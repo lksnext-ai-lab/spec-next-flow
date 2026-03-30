@@ -1,6 +1,6 @@
 ﻿# Operativa diaria (cómo trabajar en una spec)
 
-Este documento describe la rutina recomendada para mantener una especificación viva con `spec-kit-template`, minimizando deuda documental y maximizando consistencia entre personas.
+Este documento describe la rutina recomendada para mantener una especificación viva con SPEC Next Flow, minimizando deuda documental y maximizando consistencia entre personas.
 
 ---
 

@@ -2,7 +2,7 @@
 
 Este documento recoge dos ideas:
 
-1) cómo comunicar y gestionar cambios del `spec-kit-template` cuando ya hay varias personas/equipos usándolo,
+1) cómo comunicar y gestionar cambios de SPEC Next Flow cuando ya hay varias personas/equipos usándolo,
 2) y una visión de evolución: líneas de mejora que podrían explorarse para ampliar el valor del sistema.
 
 > Nota: este documento no busca definir un proceso “pesado” de mantenimiento, sino aportar un marco práctico y realista.

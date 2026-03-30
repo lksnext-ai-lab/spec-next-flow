@@ -4,9 +4,9 @@
 
 ## Permitted use (descriptive)
 
-You may use the project name **Spec Kit Template** and the repository name **spec-kit-template** to describe that your work is based on this repository, for example:
+You may use the project name **SPEC Next Flow** and the repository name **spec-next-flow** to describe that your work is based on this repository, for example:
 
-- “Based on Spec Kit Template (spec-kit-template) by LKS Next.”
+- "Based on SPEC Next Flow (spec-next-flow) by LKS Next."
 
 ## Not permitted (endorsement / branding)
 

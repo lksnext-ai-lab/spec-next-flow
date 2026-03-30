@@ -1,6 +1,6 @@
 ﻿# Uso del template (crear repo, clonar y arrancar una spec)
 
-Este documento explica cómo usar `spec-kit-template` para crear una nueva especificación de proyecto, cómo trabajar con VS Code + Copilot y cómo mantener el repositorio de forma ordenada en un equipo.
+Este documento explica cómo usar SPEC Next Flow para crear una nueva especificación de proyecto, cómo trabajar con VS Code + Copilot y cómo mantener el repositorio de forma ordenada en un equipo.
 
 > Nota: Este template está pensado para uso interno. Adapta nombres, permisos y normas de tu organización.
 
@@ -12,7 +12,7 @@ Este documento explica cómo usar `spec-kit-template` para crear una nueva espec
 
 ### Opción A — “Use this template” (recomendada)
 
-1) En GitHub, abre el repositorio `spec-kit-template`.
+1) En GitHub, abre el repositorio `spec-next-flow`.
 2) Pulsa **Use this template** → **Create a new repository**.
 3) Nombra el repo siguiendo una convención clara, por ejemplo:
    - `spec-<cliente>-<proyecto>`

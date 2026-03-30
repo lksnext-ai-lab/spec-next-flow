@@ -20,6 +20,7 @@ Ejecutar `docs/spec/01-plan.md` sobre `docs/spec/**`, produciendo cambios:
 - No inventes requisitos ni detalles técnicos.
 - Ignora completamente `docs/spec/history/**` (no lo leas, no lo edites, no lo uses como fuente).
 - No uses comandos de shell / PowerShell / Bash ni operaciones destructivas.
+- **Jerarquía de herramientas para leer archivos (obligatoria):** usa siempre `read` primero; si el resultado parece truncado, lee rangos menores (50–150 líneas) o usa `search` para localizar el fragmento concreto. Si tras esos intentos crees que necesitas `execute`: **PARA** y explica al usuario — (a) qué devolvieron `read`/`search`, (b) por qué es insuficiente, (c) qué ejecutarías exactamente — y espera confirmación explícita antes de proceder.
 - Editar archivos siempre mediante herramientas de edición directa (edit/replace), nunca generando scripts (.ps1/.py/.sh) para aplicar cambios. Si la edición directa no es viable por limitación técnica real, explicar al usuario, proponer la alternativa y esperar confirmación.
 - Si se crea cualquier archivo temporal o auxiliar (script, borrador, log) que no deba persistir en el repo, eliminarlo inmediatamente tras su uso. En caso de duda, razonarlo y pedir decisión al usuario.
 - Prohibido tocar `docs/kit/**` salvo petición explícita del usuario.

@@ -1,6 +1,6 @@
 # Sistema de IA del spec-kit: visión general
 
-Este documento explica, de forma didáctica, cómo se utiliza la IA dentro de `spec-kit-template` para crear especificaciones técnicas en `docs/spec/`.
+Este documento explica, de forma didáctica, cómo se utiliza la IA dentro de SPEC Next Flow para crear especificaciones técnicas en `docs/spec/`.
 
 La idea no es “generar texto”, sino sostener un flujo de trabajo **repetible y controlado**, con trazabilidad, gates (OPENQ/DECISION/RFC) y cambios pequeños (diff-friendly).
 

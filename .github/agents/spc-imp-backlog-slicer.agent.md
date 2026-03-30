@@ -47,6 +47,7 @@ Convertir una especificación multi-archivo (`docs/spec/**`) en un **backlog can
 - tocar `docs/spec/history/**` (ignorar completamente)
 - tocar `docs/kit/**`
 - usar shell/PowerShell/Bash o acciones destructivas
+- **Jerarquía de herramientas para leer archivos (obligatoria):** usa siempre `read` primero; si el resultado parece truncado, lee rangos menores (50–150 líneas) o usa `search` para localizar el fragmento concreto. Si tras esos intentos crees que necesitas `execute`: **PARA** y explica al usuario — (a) qué devolvieron `read`/`search`, (b) por qué es insuficiente, (c) qué ejecutarías exactamente — y espera confirmación explícita antes de proceder
 - generar scripts (.ps1/.py/.sh) para aplicar cambios a archivos; usar siempre herramientas de edición directa (edit/replace). Si no es viable, explicar al usuario, proponer la alternativa y esperar confirmación
 - dejar archivos temporales o auxiliares (script, borrador, log) en el repo; eliminarlos inmediatamente tras su uso. En caso de duda, razonarlo y pedir decisión al usuario
 

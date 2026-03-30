@@ -1,6 +1,6 @@
 ﻿# Conceptos clave y flujo (Plan → Write → Review → Iterate)
 
-Este documento explica los conceptos que estructuran `spec-kit-template` y el flujo de trabajo recomendado para crear especificaciones consistentes con apoyo de Copilot.
+Este documento explica los conceptos que estructuran SPEC Next Flow y el flujo de trabajo recomendado para crear especificaciones consistentes con apoyo de Copilot.
 
 ---
 

@@ -1,6 +1,6 @@
 ﻿# Objetivo y alcance
 
-Este documento define el propósito de `spec-kit-template`, qué cubre y qué queda fuera, para que el equipo lo use de forma consistente y sin expectativas erróneas.
+Este documento define el propósito de SPEC Next Flow, qué cubre y qué queda fuera, para que el equipo lo use de forma consistente y sin expectativas erróneas.
 
 ---
 

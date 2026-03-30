@@ -1,16 +1,16 @@
-﻿# Spec Kit - Workspace Bootstrap and Update (Windows)
+﻿# SPEC Next Flow - Workspace Bootstrap and Update (Windows)
 # First run:
 #   - Creates the spec project from the GitHub template.
 #   - Links (or creates) a codebase project.
 #   - Generates the VS Code .code-workspace file.
 #   - Optionally installs Python/mkdocs dependencies.
 # Subsequent runs:
-#   - Detect existing SPEC-KIT installation via tools/.speckit.
+#   - Detect existing SPEC Next Flow installation via tools/.speckit.
 #   - Check for upstream updates against the template repo.
 #   - Offer an interactive update flow.
 # Requirements: PowerShell 5.1+, git.
 # Optional: gh (GitHub CLI), python 3.8+, code (VS Code CLI).
-# Link: https://github.com/lksnext-ai-lab/spec-kit-template
+# Link: https://github.com/lksnext-ai-lab/spec-next-flow
 & {
 [CmdletBinding()]
 param(
@@ -30,7 +30,7 @@ $ErrorActionPreference = 'Stop'
 # CONSTANTS
 # ===================================================================
 
-$TEMPLATE_REPO  = 'lksnext-ai-lab/spec-kit-template'
+$TEMPLATE_REPO  = 'lksnext-ai-lab/spec-next-flow'
 $TEMPLATE_URL   = "https://github.com/${TEMPLATE_REPO}.git"
 $SCRIPT_VERSION = '2.5.5' # x-release-please-version
 
@@ -60,7 +60,7 @@ $MANAGED_PATHS = @(
 $ESC = [char]0x1b
 
 # TUI geometry
-$HEADER_HEIGHT = 12
+$HEADER_HEIGHT = 11
 $STEP_AREA_HEIGHT = 14
 $PROGRESS_HEIGHT = 0
 $STEP_AREA_TOP = $HEADER_HEIGHT
@@ -140,7 +140,9 @@ function Clear-StepArea {
         }
         [Console]::SetCursorPosition(0, $STEP_AREA_TOP)
     } else {
-        Clear-Host
+        if (-not $Yes) {
+            Clear-Host
+        }
         Show-Header
     }
 }
@@ -158,127 +160,237 @@ function Write-Pad([string]$text, [int]$indent) {
 # HEADER
 # ===================================================================
 
+function Get-HeaderLines {
+    $contentWidth = 76
+    $frameWidth = 78
+    $versionText = "v${SCRIPT_VERSION}"
+    $bylineText = 'by LKS Next'
+
+    $topLine = '   ▄▀▀▀▀ █▀▀▀▄ █▀▀▀▀ ▄▀▀▀▀     █▄  █ █▀▀▀▀ ▀▄ ▄▀ ▀▀█▀▀'
+    $midTop = ' ▀▀▀▄═█▀▀▀══█▀▀▀══█═════════█═▀▄█═█▀▀▀════█═════█'
+    $midBottom = ' ▄▄▄▄▀ █     █▄▄▄▄ ▀▄▄▄▄     █   █ █▄▄▄▄ ▄▀ ▀▄   █'
+    $flow1 = '                    ███████╗██╗      ██████╗ ██╗    ██╗'
+    $flow2 = '                    ██╔════╝██║     ██╔═══██╗██║    ██║'
+    $flow3 = '                    █████╗  ██║     ██║   ██║██║ █╗ ██║'
+    $flow4Base = '                    ██╔══╝  ██║     ██║   ██║██║███╗██║'
+    $flow5Base = '                    ██║     ███████╗╚██████╔╝╚███╔███╔╝'
+
+    return @(
+        $topLine,
+        ('╔══' + $midTop.PadRight($frameWidth - 4, '═') + '╗'),
+        ('║' + $midBottom.PadRight($contentWidth) + '║'),
+        ('║' + (' ' * $contentWidth) + '║'),
+        ('║' + $flow1.PadRight($contentWidth) + '║'),
+        ('║' + $flow2.PadRight($contentWidth) + '║'),
+        ('║' + $flow3.PadRight($contentWidth) + '║'),
+        ('║' + $flow4Base.PadRight($contentWidth - $versionText.Length) + $versionText + '║'),
+        ('║' + $flow5Base.PadRight($contentWidth - $bylineText.Length) + $bylineText + '║'),
+        ('╚' + ('═' * $contentWidth) + '╝')
+    )
+}
+
+function Get-FlowInner([string]$inner) {
+    $parts = New-Object System.Collections.Generic.List[string]
+    foreach ($char in $inner.ToCharArray()) {
+        switch ($char) {
+            ' ' { $parts.Add(' ') }
+            '█' { $parts.Add("${C_BOLD}${C_WHITE}${char}${C_RESET}") }
+            '╔' { $parts.Add("${C_BOLD}${C_CYAN}${char}${C_RESET}") }
+            '╗' { $parts.Add("${C_BOLD}${C_CYAN}${char}${C_RESET}") }
+            '╚' { $parts.Add("${C_BOLD}${C_CYAN}${char}${C_RESET}") }
+            '╝' { $parts.Add("${C_BOLD}${C_CYAN}${char}${C_RESET}") }
+            '║' { $parts.Add("${C_BOLD}${C_CYAN}${char}${C_RESET}") }
+            '═' { $parts.Add("${C_BOLD}${C_CYAN}${char}${C_RESET}") }
+            default { $parts.Add("${C_BOLD}${C_WHITE}${char}${C_RESET}") }
+        }
+    }
+    return ($parts -join '')
+}
+
+function Get-FlowShadowInner([string]$inner) {
+    $parts = New-Object System.Collections.Generic.List[string]
+    foreach ($char in $inner.ToCharArray()) {
+        if ($char -eq ' ') {
+            $parts.Add(' ')
+        } else {
+            $parts.Add("${C_BOLD}${C_CYAN}${char}${C_RESET}")
+        }
+    }
+    return ($parts -join '')
+}
+
+function Get-RenderedHeaderLine([string]$line, [int]$index) {
+    if ($index -eq 0) {
+        return "${C_BOLD}${C_CYAN}${line}${C_RESET}"
+    }
+    if ($index -eq 9) {
+        return "${C_BOLD}${C_CYAN}${line}${C_RESET}"
+    }
+
+    $left = $line.Substring(0, 1)
+    $inner = $line.Substring(1, $line.Length - 2)
+    $right = $line.Substring($line.Length - 1, 1)
+
+    if ($index -eq 1 -or $index -eq 2) {
+        return "${C_CYAN}${left}${C_RESET}${C_BOLD}${C_CYAN}${inner}${C_RESET}${C_CYAN}${right}${C_RESET}"
+    }
+    if ($index -ge 4 -and $index -le 8) {
+        return "${C_CYAN}${left}${C_RESET}$(Get-FlowInner $inner)${C_CYAN}${right}${C_RESET}"
+    }
+
+    return "${C_CYAN}${left}${C_RESET}${C_BOLD}${C_WHITE}${inner}${C_RESET}${C_CYAN}${right}${C_RESET}"
+}
+
+function Get-ShadowHeaderLine([string]$line, [int]$index) {
+    if ($index -eq 0 -or $index -eq 9) {
+        return "${C_BOLD}${C_CYAN}${line}${C_RESET}"
+    }
+
+    $left = $line.Substring(0, 1)
+    $inner = $line.Substring(1, $line.Length - 2)
+    $right = $line.Substring($line.Length - 1, 1)
+
+    if ($index -eq 1 -or $index -eq 2) {
+        return "${C_CYAN}${left}${C_RESET}${C_BOLD}${C_CYAN}${inner}${C_RESET}${C_CYAN}${right}${C_RESET}"
+    }
+    if ($index -ge 4 -and $index -le 8) {
+        return "${C_CYAN}${left}${C_RESET}$(Get-FlowShadowInner $inner)${C_CYAN}${right}${C_RESET}"
+    }
+
+    return "${C_CYAN}${left}${C_RESET}${inner}${C_CYAN}${right}${C_RESET}"
+}
+
+function Get-AnimatedHeaderChar([string]$line, [int]$index, [int]$position, [switch]$ShadowOnly, [switch]$BlankOnly) {
+    $char = $line[$position]
+    if ($char -eq ' ') { return ' ' }
+    if ($BlankOnly) { return ' ' }
+
+    if ($index -eq 0 -or $index -eq 9) {
+        return "${C_BOLD}${C_CYAN}${char}${C_RESET}"
+    }
+
+    if ($index -eq 1 -or $index -eq 2) {
+        return "${C_BOLD}${C_CYAN}${char}${C_RESET}"
+    }
+
+    $isBorder = ($position -eq 0 -or $position -eq ($line.Length - 1))
+    if ($isBorder) {
+        return "${C_CYAN}${char}${C_RESET}"
+    }
+
+    if ($index -ge 4 -and $index -le 8) {
+        if ($ShadowOnly) {
+            return "${C_BOLD}${C_CYAN}${char}${C_RESET}"
+        }
+        switch ($char) {
+            '╔' { return "${C_BOLD}${C_CYAN}${char}${C_RESET}" }
+            '╗' { return "${C_BOLD}${C_CYAN}${char}${C_RESET}" }
+            '╚' { return "${C_BOLD}${C_CYAN}${char}${C_RESET}" }
+            '╝' { return "${C_BOLD}${C_CYAN}${char}${C_RESET}" }
+            '║' { return "${C_BOLD}${C_CYAN}${char}${C_RESET}" }
+            '═' { return "${C_BOLD}${C_CYAN}${char}${C_RESET}" }
+            default { return "${C_BOLD}${C_WHITE}${char}${C_RESET}" }
+        }
+    }
+
+    return "${C_BOLD}${C_WHITE}${char}${C_RESET}"
+}
+
+function Get-WipeHeaderLine([string]$line, [int]$index, [int]$visibleWidth, [switch]$ShadowOnly) {
+    $parts = New-Object System.Collections.Generic.List[string]
+    for ($position = 0; $position -lt $line.Length; $position++) {
+        if ($position -lt $visibleWidth) {
+            $parts.Add((Get-AnimatedHeaderChar $line $index $position -ShadowOnly:$ShadowOnly))
+        } else {
+            $parts.Add((Get-AnimatedHeaderChar $line $index $position -ShadowOnly:$ShadowOnly -BlankOnly))
+        }
+    }
+    return ($parts -join '')
+}
+
+function Set-FlowHeaderState([string[]]$lines, [bool]$lit) {
+    foreach ($r in 4..8) {
+        [Console]::SetCursorPosition(0, $r)
+        if ($lit) {
+            Write-Host (Get-RenderedHeaderLine $lines[$r] $r) -NoNewline
+        } else {
+            Write-Host (Get-ShadowHeaderLine $lines[$r] $r) -NoNewline
+        }
+    }
+}
+
 function Show-BootAnimation {
     Write-Host $C_HIDE -NoNewline
     Clear-Host
 
-    # Raw logo lines (61 chars wide — interior width 62, start at col 4, end at col 64, leaving col 65 for the right border)
-    $logo = @(
-        '      _____ ____  ___________     __ __ __________           ',
-        '     / ___// __ \/ ____/ ___/    / //_//  _/_  __/           ',
-        '     \__ \/ /_/ / __/ / /       / ,<   / /  / /              ',
-        '    ___/ / ____/ /___/ /___    / /| |_/ /  / /               ',
-        '   /____/_/   /_____/\____/   /_/ |_/___/ /_/                '
-    )
-    $subtitle  = 'Workspace Bootstrap'
-    $byline    = 'by LKS Next'
-    $pool = '@#$%&*=+~:;!?<>{}[]|^/\-_.'.ToCharArray()
-    $rng  = [System.Random]::new()
-    $border   = "  ${C_CYAN}${C_BOLD}+==============================================================+${C_RESET}"
-    $emptyRow = "  ${C_CYAN}|${C_RESET}$(' ' * 62)${C_CYAN}|${C_RESET}"
+    $lines = Get-HeaderLines
 
-    # Draw static frame once
-    Write-C ''                       # row 0
-    Write-C $border                  # row 1
-    Write-C $emptyRow                # row 2
-    # Logo placeholder rows 3-7
-    for ($r = 0; $r -lt 5; $r++) {
-        Write-C "  ${C_CYAN}|${C_RESET}$(' ' * 62)${C_CYAN}|${C_RESET}"
+    foreach ($r in 0..($lines.Count - 1)) {
+        [Console]::SetCursorPosition(0, $r)
+        Write-Host (' ' * $lines[$r].Length) -NoNewline
     }
-    # Subtitle + byline placeholder rows 9-10
-    Write-C "  ${C_CYAN}|${C_RESET}$(' ' * 62)${C_CYAN}|${C_RESET}"
-    Write-C "  ${C_CYAN}|${C_RESET}$(' ' * 62)${C_CYAN}|${C_RESET}"
-    Write-C $border                  # row 12
 
-    $logoStartRow = 2
-    $subRow  = 8
-    $byRow   = 9
+    $maxWidth = ($lines | Measure-Object -Property Length -Maximum).Maximum
+    for ($sweep = -16; $sweep -le ($maxWidth + 18); $sweep += 4) {
+        for ($r = 0; $r -lt $lines.Count; $r++) {
+            $visibleWidth = $sweep - ($r * 2)
+            if ($visibleWidth -lt 0) { $visibleWidth = 0 }
+            if ($visibleWidth -gt $lines[$r].Length) { $visibleWidth = $lines[$r].Length }
+            $shadowOnly = ($r -ge 4 -and $r -le 8)
 
-    # ── Phase 1: Scramble resolve — 12 frames ─────────────────────
-    $ratios = @(0, 0, 5, 10, 18, 28, 40, 52, 65, 78, 88, 95)
-    foreach ($pct in $ratios) {
-        for ($r = 0; $r -lt 5; $r++) {
-            [Console]::SetCursorPosition(4, $logoStartRow + $r)
-            $chars = $logo[$r].ToCharArray()
-            $output = ''
-            for ($ci = 0; $ci -lt $chars.Length; $ci++) {
-                if ($chars[$ci] -eq ' ') {
-                    $output += ' '
-                } elseif ($rng.Next(100) -lt $pct) {
-                    $output += $chars[$ci]
-                } else {
-                    $output += $pool[$rng.Next($pool.Length)]
-                }
-            }
-            Write-Host "${C_DIM}${output}${C_RESET}" -NoNewline
+            [Console]::SetCursorPosition(0, $r)
+            Write-Host (Get-WipeHeaderLine $lines[$r] $r $visibleWidth -ShadowOnly:$shadowOnly) -NoNewline
         }
-        Start-Sleep -Milliseconds 90
+        Start-Sleep -Milliseconds 18
     }
 
-    # ── Phase 2: Full logo revealed with bold color ───────────────
-    for ($r = 0; $r -lt 5; $r++) {
-        [Console]::SetCursorPosition(4, $logoStartRow + $r)
-        # SPEC part in white bold, KIT part in orange bold
-        $raw = $logo[$r]
-        $specPart = $raw.Substring(0, 30)
-        $kitPart  = $raw.Substring(30)
-        Write-Host "${C_BOLD}${C_WHITE}${specPart}${C_RESET}${C_BOLD}${C_CYAN}${kitPart}${C_RESET}" -NoNewline
-    }
-    Start-Sleep -Milliseconds 200
+    Set-FlowHeaderState $lines $false
+    Start-Sleep -Milliseconds 55
+    Set-FlowHeaderState $lines $true
+    Start-Sleep -Milliseconds 65
+    Set-FlowHeaderState $lines $false
+    Start-Sleep -Milliseconds 35
+    Set-FlowHeaderState $lines $true
+    Start-Sleep -Milliseconds 90
+    Set-FlowHeaderState $lines $false
+    Start-Sleep -Milliseconds 28
+    Set-FlowHeaderState $lines $true
+    Start-Sleep -Milliseconds 70
+    Set-FlowHeaderState $lines $false
+    Start-Sleep -Milliseconds 22
+    Set-FlowHeaderState $lines $true
 
-    # ── Phase 3: Typewriter subtitle ──────────────────────────────
-    [Console]::SetCursorPosition(6, $subRow)
-    foreach ($ch in $subtitle.ToCharArray()) {
-        Write-Host "${C_DIM}${ch}${C_RESET}" -NoNewline
-        Start-Sleep -Milliseconds 25
-    }
-    # Version number — appears instantly
-    $verText = "v${SCRIPT_VERSION}"
-    $verCol  = 4 + 62 - $verText.Length - 4
-    [Console]::SetCursorPosition($verCol, $subRow)
-    Write-Host "${C_DIM}${verText}${C_RESET}" -NoNewline
-    Start-Sleep -Milliseconds 100
-
-    # ── Phase 4: Typewriter byline ────────────────────────────────
-    [Console]::SetCursorPosition(6, $byRow)
-    foreach ($ch in $byline.ToCharArray()) {
-        Write-Host "${C_DIM}${ch}${C_RESET}" -NoNewline
-        Start-Sleep -Milliseconds 30
+    foreach ($r in 0..($lines.Count - 1)) {
+        [Console]::SetCursorPosition(0, $r)
+        Write-Host (Get-RenderedHeaderLine $lines[$r] $r) -NoNewline
     }
 
-    Start-Sleep -Milliseconds 400
+    Start-Sleep -Milliseconds 160
 
     # Move cursor past the frame
-    [Console]::SetCursorPosition(0, 13)
+    [Console]::SetCursorPosition(0, $lines.Count)
     Write-Host $C_SHOW -NoNewline
 }
 
 function Show-Header {
-    # Animated intro: runs whenever console is interactive (not just full TUI)
-    $isInteractive = -not [Console]::IsOutputRedirected
-    if ($isInteractive -and (-not $script:headerAnimated)) {
+    # Animated intro only when full TUI is available.
+    if ($script:useTui -and (-not $script:headerAnimated)) {
         $script:headerAnimated = $true
         Show-BootAnimation
         # Animation already drew the full header — pad to fixed height
-        $headerLines = 13
+        $headerLines = (Get-HeaderLines).Count
         for ($i = $headerLines; $i -lt $HEADER_HEIGHT; $i++) { Write-C '' }
         return
     }
     if ($script:useTui) { Clear-Host }
 
-    Write-C ''
-    Write-C "  ${C_CYAN}${C_BOLD}+==============================================================+${C_RESET}"
-    Write-C "  ${C_CYAN}|${C_RESET}       ${C_BOLD}${C_WHITE}_____ ____  ___________${C_RESET}     ${C_BOLD}${C_CYAN}__ __ __________${C_RESET}            ${C_CYAN}|${C_RESET}"
-    Write-C "  ${C_CYAN}|${C_RESET}      ${C_BOLD}${C_WHITE}/ ___// __ \/ ____/ ___/${C_RESET}    ${C_BOLD}${C_CYAN}/ //_//  _/_  __/${C_RESET}            ${C_CYAN}|${C_RESET}"
-    Write-C "  ${C_CYAN}|${C_RESET}      ${C_BOLD}${C_WHITE}\__ \/ /_/ / __/ / /${C_RESET}       ${C_BOLD}${C_CYAN}/ ,<   / /  / /${C_RESET}               ${C_CYAN}|${C_RESET}"
-    Write-C "  ${C_CYAN}|${C_RESET}     ${C_BOLD}${C_WHITE}___/ / ____/ /___/ /___${C_RESET}    ${C_BOLD}${C_CYAN}/ /| |_/ /  / /${C_RESET}                ${C_CYAN}|${C_RESET}"
-    Write-C "  ${C_CYAN}|${C_RESET}    ${C_BOLD}${C_WHITE}/____/_/   /_____/\____/${C_RESET}   ${C_BOLD}${C_CYAN}/_/ |_/___/ /_/${C_RESET}                 ${C_CYAN}|${C_RESET}"
-    Write-C "  ${C_CYAN}|${C_RESET}                                                               ${C_CYAN}|${C_RESET}"
-    Write-C "  ${C_CYAN}|${C_RESET}   ${C_DIM}Workspace Bootstrap${C_RESET}                              ${C_DIM}v${SCRIPT_VERSION}${C_RESET}     ${C_CYAN}|${C_RESET}"
-    Write-C "  ${C_CYAN}|${C_RESET}   ${C_DIM}by LKS Next${C_RESET}                                                 ${C_CYAN}|${C_RESET}"
-    Write-C "  ${C_CYAN}${C_BOLD}+==============================================================+${C_RESET}"
+    $lines = Get-HeaderLines
+    for ($r = 0; $r -lt $lines.Count; $r++) {
+        Write-C (Get-RenderedHeaderLine $lines[$r] $r)
+    }
+
     # Pad header to fixed height
-    $headerLines = 11
+    $headerLines = $lines.Count
     for ($i = $headerLines; $i -lt $HEADER_HEIGHT; $i++) { Write-C '' }
 }
 
@@ -406,6 +518,8 @@ function Read-Value {
         [string]$StepTitle = '', [string[]]$SummaryLines = @()
     )
 
+    if ($Yes -and $Default) { return $Default }
+
     $dd = if ($Default) { " ${C_DIM}[${Default}]${C_RESET}" } else { '' }
     if ($StepTitle -and -not [Console]::IsOutputRedirected) {
         # === Anchored layout: full step-area repaint ===
@@ -465,6 +579,8 @@ function Read-YesNo {
         [string]$StepTitle = '', [string[]]$SummaryLines = @()
     )
 
+    if ($Yes) { return $Default }
+
     $ynHint = if ($Default) { 'Y/n' } else { 'y/N' }
     if ($StepTitle -and -not [Console]::IsOutputRedirected) {
         # === Anchored layout: full step-area repaint ===
@@ -499,6 +615,8 @@ function Read-YesNo {
 }
 
 function Read-Continue {
+    if ($Yes) { return }
+
     Write-C ''
     Write-Pad "${C_DIM}Enter  Continue${C_RESET}" 2
     Read-Host | Out-Null
@@ -516,6 +634,8 @@ function Read-InteractiveChoice {
         [int]$Default = 0,
         [switch]$AllowBack
     )
+
+    if ($Yes) { return $Default }
 
     # Fallback if output is redirected (no interactive TUI)
     if ([Console]::IsOutputRedirected) {
@@ -622,6 +742,19 @@ function Get-ToolVersion([string]$cmd, [string[]]$vargs) {
     }
 }
 
+function Test-ToolAvailable([string]$cmd) {
+    return ($null -ne (Get-Command $cmd -ErrorAction SilentlyContinue))
+}
+
+function Test-TemplateRepoReady {
+    try {
+        & git ls-remote --exit-code $TEMPLATE_URL 2>&1 | Out-Null
+        return ($LASTEXITCODE -eq 0)
+    } catch {
+        return $false
+    }
+}
+
 function Test-Prerequisites {
     $script:currentStep = 0
     Show-StepHeader 'Checking prerequisites'
@@ -629,7 +762,6 @@ function Test-Prerequisites {
 
     $tools = @(
         @{ Name = 'git';    Cmd = 'git';    Args = @('--version');    Required = $true;  Label = 'Git' },
-        @{ Name = 'code';   Cmd = 'code';   Args = @('--version');    Required = $false; Label = 'VS Code' },
         @{ Name = 'gh';     Cmd = 'gh';     Args = @('--version');    Required = $false; Label = 'GitHub CLI' },
         @{ Name = 'python'; Cmd = 'python'; Args = @('--version');    Required = $false; Label = 'Python' }
     )
@@ -647,6 +779,14 @@ function Test-Prerequisites {
             Write-Pad "${C_YELLOW}[  ] $($tool.Label) -- not found (optional)${C_RESET}" 4
             $script:stepResults[$tool.Name] = $null
         }
+    }
+
+    if (Test-ToolAvailable 'code') {
+        Write-Pad "${C_GREEN}[ok]${C_RESET} VS Code CLI ${C_DIM}available${C_RESET}" 4
+        $script:stepResults['code'] = 'available'
+    } else {
+        Write-Pad "${C_YELLOW}[  ] VS Code -- not found (optional)${C_RESET}" 4
+        $script:stepResults['code'] = $null
     }
 
     Write-C ''
@@ -670,6 +810,13 @@ function Get-ProjectConfig {
     $nameDefault = ''
     $bdDefault = (Get-Location).Path
     $subStep = 0
+
+    if ($Yes) {
+        $autoName = Split-Path $bdDefault -Leaf
+        if ([string]::IsNullOrWhiteSpace($autoName)) { $autoName = 'my-project' }
+        $nameDefault = ($autoName -replace '[^a-zA-Z0-9_-]', '-').Trim('-').ToLower()
+        if ([string]::IsNullOrWhiteSpace($nameDefault)) { $nameDefault = 'my-project' }
+    }
 
     while ($true) {
         $slug = ''
@@ -749,13 +896,13 @@ function Get-SpecConfig {
         $hints   = @()
         if ($hasGh) {
             $options += 'Create from GitHub template'
-            $hints   += 'Creates a new private/public repo in your GitHub org using the spec-kit-template. Requires the GitHub CLI (gh) to be installed and authenticated.'
+            $hints   += 'Creates a new private/public repo in your GitHub org using the spec-next-flow. Requires the GitHub CLI (gh) to be installed and authenticated.'
         } else {
             $options += 'Create from GitHub template (gh not found)'
             $hints   += 'Requires the GitHub CLI (gh) which was not found. Install gh and authenticate first, then re-run the bootstrap.'
         }
         $options += 'Clone template locally'
-        $hints   += 'Clones the spec-kit-template repo and reinitializes git history. You get a fresh local repo that you can push to any remote later. Best for GitLab, Bitbucket, or Azure DevOps.'
+        $hints   += 'Clones the spec-next-flow repo and reinitializes git history. You get a fresh local repo that you can push to any remote later. Best for GitLab, Bitbucket, or Azure DevOps.'
         $options += 'Use existing spec repo'
         $hints   += 'Point to a spec repo already cloned on your machine. The bootstrap will link it to the workspace without modifying it.'
 
@@ -828,7 +975,8 @@ function Get-CodebaseConfig {
             'Creates a new empty folder with git initialized. Perfect for greenfield projects where the codebase does not exist yet.',
             'Do not add a codebase folder now. You can add one later by editing the .code-workspace file manually.'
         )
-        $choice = Read-InteractiveChoice -Title 'How do you want to set up the codebase project?' -Options $options -Hints $hints -Default 0 -AllowBack
+        $defaultChoice = if ($Yes) { 3 } else { 0 }
+        $choice = Read-InteractiveChoice -Title 'How do you want to set up the codebase project?' -Options $options -Hints $hints -Default $defaultChoice -AllowBack
 
         if ($choice -eq -1) { return 'back' }
 
@@ -906,7 +1054,7 @@ function Get-ExtrasConfig {
         if ($null -eq $result) { return 'back' }
         $script:installExtensions = $result
         if (-not $NoOpen) {
-            $result = Read-YesNo 'Open VS Code when done?' $true -AllowBack `
+            $result = Read-YesNo 'Open VS Code when done?' $false -AllowBack `
                 -StepTitle 'Optional setup' -Footer 'Y/N Confirm   Esc Back'
             if ($null -eq $result) { return 'back' }
             $script:openVsCode = $result
@@ -993,7 +1141,7 @@ $script:spinnerState = $null
 $script:taskSpinnerRow = 0
 
 function Start-TaskSpinner([int]$row) {
-    if ([Console]::IsOutputRedirected) { return }
+    if (-not $script:useTui) { return }
     $state = [hashtable]::Synchronized(@{ Active = $true; Idx = 0; Row = $row; Col = 5 })
     $script:spinnerState = $state
     $t = New-Object System.Timers.Timer
@@ -1028,13 +1176,13 @@ function Stop-TaskSpinner {
 function Write-Task([string]$label, [string]$status) {
     switch ($status) {
         'running' {
-            $script:taskSpinnerRow = if (-not [Console]::IsOutputRedirected) { [Console]::CursorTop } else { 0 }
+            $script:taskSpinnerRow = if ($script:useTui) { [Console]::CursorTop } else { 0 }
             Write-Pad "${C_CYAN}[..]${C_RESET} ${label}${C_DIM}...${C_RESET}" 4
             Start-TaskSpinner $script:taskSpinnerRow
         }
         'done' {
             Stop-TaskSpinner
-            if (-not [Console]::IsOutputRedirected) {
+            if ($script:useTui) {
                 [Console]::SetCursorPosition(0, $script:taskSpinnerRow)
                 Write-Host "${C_CLR_LN}" -NoNewline
                 [Console]::SetCursorPosition(0, $script:taskSpinnerRow)
@@ -1079,7 +1227,7 @@ function Show-ExecProgress([int]$done, [int]$total, [string]$label) {
 # .speckit FILE MANAGEMENT
 # ===================================================================
 
-function Write-SpecKitFile([string]$specDir, [string]$mode) {
+function Write-SnfFile([string]$specDir, [string]$mode) {
     $filePath = Join-Path $specDir $SPECKIT_FILE
     $now = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
     $content = @"
@@ -1111,11 +1259,15 @@ function Write-SpecKitFile([string]$specDir, [string]$mode) {
 }
 "@
     if (-not $DryRun) {
+        $parentDir = Split-Path $filePath -Parent
+        if (-not (Test-Path $parentDir)) {
+            New-Item -Path $parentDir -ItemType Directory -Force | Out-Null
+        }
         $content | Set-Content $filePath -Encoding UTF8
     }
 }
 
-function Read-SpecKitFile([string]$specDir) {
+function Read-SnfFile([string]$specDir) {
     $filePath = Join-Path $specDir $SPECKIT_FILE
     if (-not (Test-Path $filePath)) { return $null }
     try {
@@ -1126,9 +1278,9 @@ function Read-SpecKitFile([string]$specDir) {
     }
 }
 
-function Update-SpecKitFile([string]$specDir, [string]$newVersion) {
+function Update-SnfFile([string]$specDir, [string]$newVersion) {
     $filePath = Join-Path $specDir $SPECKIT_FILE
-    $data = Read-SpecKitFile $specDir
+    $data = Read-SnfFile $specDir
     if (-not $data) { return }
     $now = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
     $data.version = $newVersion
@@ -1175,8 +1327,14 @@ function Invoke-Setup {
             Write-Task 'Creating spec repo from GitHub template' 'running'
             $fullName = "$($script:specOrg)/$($script:specName)"
             if (-not $DryRun) {
+                if (-not (Test-TemplateRepoReady)) {
+                    throw "Template repo '$TEMPLATE_REPO' has no refs or is unreachable. Push initial content before using template mode, or use an existing spec repo."
+                }
                 $visFlag = "--$($script:specVisibility)"
                 & gh repo create $fullName --template $TEMPLATE_REPO $visFlag --clone 2>&1 | Out-Null
+                if ($LASTEXITCODE -ne 0) {
+                    throw "Failed to create spec repo from template '$TEMPLATE_REPO'."
+                }
                 $clonedDir = Join-Path (Get-Location) $script:specName
                 if ((Test-Path $clonedDir) -and ($clonedDir -ne $specDir)) {
                     Move-Item $clonedDir $specDir -Force
@@ -1188,16 +1346,43 @@ function Invoke-Setup {
         'clone' {
             Write-Task 'Cloning spec template' 'running'
             if (-not $DryRun) {
+                if (-not (Test-TemplateRepoReady)) {
+                    throw "Template repo '$TEMPLATE_REPO' has no refs or is unreachable. Push initial content before using clone mode, or use an existing spec repo."
+                }
                 Push-Location $script:baseDir
-                & git clone $TEMPLATE_URL $script:specName 2>&1 | Out-Null
-                $gitDir = Join-Path $specDir '.git'
-                Remove-Item $gitDir -Recurse -Force
-                Push-Location $specDir
-                & git init 2>&1 | Out-Null
-                & git add -A 2>&1 | Out-Null
-                & git commit -m 'chore: init from spec-kit-template' --quiet 2>&1 | Out-Null
-                Pop-Location
-                Pop-Location
+                try {
+                    & git clone $TEMPLATE_URL $script:specName 2>&1 | Out-Null
+                    if ($LASTEXITCODE -ne 0) {
+                        throw "Failed to clone template repo '$TEMPLATE_REPO'."
+                    }
+
+                    $clonedEntries = @(Get-ChildItem $specDir -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne '.git' })
+                    if ($clonedEntries.Count -eq 0) {
+                        throw "Template repo '$TEMPLATE_REPO' cloned without files. Push initial content before using clone mode, or use an existing spec repo."
+                    }
+
+                    $gitDir = Join-Path $specDir '.git'
+                    Remove-Item $gitDir -Recurse -Force
+                    Push-Location $specDir
+                    try {
+                        & git init 2>&1 | Out-Null
+                        if ($LASTEXITCODE -ne 0) {
+                            throw 'Failed to initialize the local spec repository.'
+                        }
+                        & git add -A 2>&1 | Out-Null
+                        if ($LASTEXITCODE -ne 0) {
+                            throw 'Failed to stage the local spec repository files.'
+                        }
+                        & git commit -m 'chore: init from spec-next-flow' --quiet 2>&1 | Out-Null
+                        if ($LASTEXITCODE -ne 0) {
+                            throw 'Failed to create the initial local spec repository commit.'
+                        }
+                    } finally {
+                        Pop-Location
+                    }
+                } finally {
+                    Pop-Location
+                }
             }
             Write-Task 'Cloning spec template' 'done'
             Write-TaskDetail $specDir
@@ -1291,7 +1476,7 @@ ${foldersJson}
 
     # -- .speckit control file -----------------------------------------
     Write-Task 'Generating version control file' 'running'
-    Write-SpecKitFile $specDir $script:specMode
+    Write-SnfFile $specDir $script:specMode
     Write-Task 'Generating version control file' 'done'
     Write-TaskDetail $SPECKIT_FILE
     $tasksDone++
@@ -1410,8 +1595,8 @@ function Show-InstallSummary([string]$workspaceFile, [string]$specDir, [string]$
     Write-C "  ${C_GREEN}|${C_RESET}$(' ' * $iw)${C_GREEN}|${C_RESET}"
     Write-C "  ${C_GREEN}+$('-' * $iw)+${C_RESET}"
     Write-C "  ${C_GREEN}|${C_RESET}$(' ' * $iw)${C_GREEN}|${C_RESET}"
-    Write-C "  ${C_GREEN}|${C_RESET}  ${C_BOLD}SPEC KIT${C_RESET} by ${C_CYAN}LKS Next${C_RESET}"
-    Write-C "  ${C_GREEN}|${C_RESET}  ${C_DIM}Thank you for using SPEC KIT!${C_RESET}"
+    Write-C "  ${C_GREEN}|${C_RESET}  ${C_BOLD}SPEC Next Flow${C_RESET} by ${C_CYAN}LKS Next${C_RESET}"
+    Write-C "  ${C_GREEN}|${C_RESET}  ${C_DIM}Thank you for using SPEC Next Flow!${C_RESET}"
     Write-C "  ${C_GREEN}|${C_RESET}$(' ' * $iw)${C_GREEN}|${C_RESET}"
     Write-C "  ${C_GREEN}${C_BOLD}+$('=' * $iw)+${C_RESET}"
     Write-C ''
@@ -1450,7 +1635,7 @@ function Get-RemoteVersion {
     # Strategy 3: shallow clone (universal fallback)
     if (-not $remoteVersion) {
         try {
-            $tmpDir = Join-Path ([System.IO.Path]::GetTempPath()) "speckit-update-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+            $tmpDir = Join-Path ([System.IO.Path]::GetTempPath()) "snf-update-$([guid]::NewGuid().ToString('N').Substring(0,8))"
             & git clone --depth 1 --filter=blob:none --sparse $TEMPLATE_URL $tmpDir 2>$null
             Push-Location $tmpDir
             & git sparse-checkout set VERSION CHANGELOG.md 2>$null
@@ -1532,7 +1717,7 @@ function Get-UpdateSource {
     # Full shallow clone
     $prevEAP = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
-    $tmpDir = Join-Path ([System.IO.Path]::GetTempPath()) "speckit-update-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+    $tmpDir = Join-Path ([System.IO.Path]::GetTempPath()) "snf-update-$([guid]::NewGuid().ToString('N').Substring(0,8))"
     & git clone --depth 1 $TEMPLATE_URL $tmpDir 2>$null
     $script:updateTmpDir = $tmpDir
     $ErrorActionPreference = $prevEAP
@@ -1573,7 +1758,7 @@ function Test-GitClean([string]$specDir) {
 
 function Invoke-Update([string]$specDir, [string]$sourceDir) {
     Write-C ''
-    Write-Pad "${C_BOLD}${C_WHITE}Updating SPEC-KIT...${C_RESET}" 2
+    Write-Pad "${C_BOLD}${C_WHITE}Updating SPEC Next Flow...${C_RESET}" 2
     Write-Pad "${C_DIM}$('_' * 56)${C_RESET}" 2
     Write-C ''
 
@@ -1690,8 +1875,8 @@ function Show-UpdateSummary([string]$fromVersion, [string]$toVersion, $stats) {
     Write-C "  ${tc}|${C_RESET}                                                              ${tc}|${C_RESET}"
     Write-C "  ${tc}+--------------------------------------------------------------+${C_RESET}"
     Write-C "  ${tc}|${C_RESET}                                                              ${tc}|${C_RESET}"
-    Write-C "  ${tc}|${C_RESET}  ${C_BOLD}SPEC KIT${C_RESET} by ${C_CYAN}LKS Next${C_RESET}                                       ${tc}|${C_RESET}"
-    Write-C "  ${tc}|${C_RESET}  ${C_DIM}Thank you for using SPEC KIT!${C_RESET}                               ${tc}|${C_RESET}"
+    Write-C "  ${tc}|${C_RESET}  ${C_BOLD}SPEC Next Flow${C_RESET} by ${C_CYAN}LKS Next${C_RESET}                                  ${tc}|${C_RESET}"
+    Write-C "  ${tc}|${C_RESET}  ${C_DIM}Thank you for using SPEC Next Flow!${C_RESET}                      ${tc}|${C_RESET}"
     Write-C "  ${tc}|${C_RESET}                                                              ${tc}|${C_RESET}"
     Write-C "  ${tc}${C_BOLD}+==============================================================+${C_RESET}"
     Write-C ''
@@ -1702,11 +1887,11 @@ function Show-UpdateSummary([string]$fromVersion, [string]$toVersion, $stats) {
 # ===================================================================
 
 function Invoke-UpdateFlow([string]$specDir) {
-    $speckitData = Read-SpecKitFile $specDir
-    $localVersion = $speckitData.version
+    $snfData = Read-SnfFile $specDir
+    $localVersion = $snfData.version
 
     Write-C ''
-    Write-Pad "${C_BOLD}Existing SPEC-KIT project detected${C_RESET}" 2
+    Write-Pad "${C_BOLD}Existing SPEC Next Flow project detected${C_RESET}" 2
     Write-Pad "${C_DIM}Installed: v${localVersion}${C_RESET}" 2
     Write-C ''
     Write-Pad "${C_DIM}Checking for updates...${C_RESET}" 2
@@ -1721,8 +1906,7 @@ function Invoke-UpdateFlow([string]$specDir) {
     $script:stepResults['git'] = $gitVer
     $ghVer = Get-ToolVersion 'gh' @('--version')
     if ($ghVer) { $script:stepResults['gh'] = $ghVer }
-    $codeVer = Get-ToolVersion 'code' @('--version')
-    if ($codeVer) { $script:stepResults['code'] = $codeVer }
+    if (Test-ToolAvailable 'code') { $script:stepResults['code'] = 'available' }
 
     $remoteVersion = Get-RemoteVersion
     if (-not $remoteVersion) {
@@ -1734,7 +1918,7 @@ function Invoke-UpdateFlow([string]$specDir) {
     # --check flag: just report and exit
     if ($Check) {
         if ($remoteVersion -eq $localVersion) {
-            Write-Pad "${C_GREEN}[ok] SPEC-KIT is up to date (v${localVersion})${C_RESET}" 2
+            Write-Pad "${C_GREEN}[ok] SPEC Next Flow is up to date (v${localVersion})${C_RESET}" 2
             Remove-UpdateTemp
             exit 0
         } else {
@@ -1746,10 +1930,10 @@ function Invoke-UpdateFlow([string]$specDir) {
 
     if ($remoteVersion -eq $localVersion) {
         Write-C ''
-        Write-Pad "${C_GREEN}[ok] SPEC-KIT is up to date (v${localVersion})${C_RESET}" 2
+        Write-Pad "${C_GREEN}[ok] SPEC Next Flow is up to date (v${localVersion})${C_RESET}" 2
         Write-C ''
-        Write-Pad "${C_BOLD}SPEC KIT${C_RESET} by ${C_CYAN}LKS Next${C_RESET}" 2
-        Write-Pad "${C_DIM}Thank you for using SPEC KIT!${C_RESET}" 2
+        Write-Pad "${C_BOLD}SPEC Next Flow${C_RESET} by ${C_CYAN}LKS Next${C_RESET}" 2
+        Write-Pad "${C_DIM}Thank you for using SPEC Next Flow!${C_RESET}" 2
         Write-C ''
         if (-not $Update) {
             Remove-UpdateTemp
@@ -1789,7 +1973,7 @@ function Invoke-UpdateFlow([string]$specDir) {
         $menuHints = @(
             "Updates all managed files: agents, skills, prompts, instructions, docs/kit, tools, and config files. Your spec documents (docs/spec/**) and codebase will NOT be modified.",
             "Shows the changelog entries between your installed version (v${localVersion}) and the available version (v${remoteVersion}).",
-            "Shows which files in your project will be overwritten by the update. Only managed SPEC-KIT files are affected.",
+            "Shows which files in your project will be overwritten by the update. Only managed SPEC Next Flow files are affected.",
             "Exit without making any changes. You can run the bootstrap again later to update."
         )
 
@@ -1848,7 +2032,7 @@ function Invoke-UpdateFlow([string]$specDir) {
                 $stats = Invoke-Update $specDir $sourceDir
 
                 # Update .speckit
-                Update-SpecKitFile $specDir $remoteVersion
+                Update-SnfFile $specDir $remoteVersion
 
                 # Cleanup
                 Remove-UpdateTemp
@@ -1896,7 +2080,7 @@ function Invoke-UpdateFlow([string]$specDir) {
             2 {
                 # VIEW FILES THAT WILL CHANGE
                 Write-C ''
-                Write-C "  ${C_CYAN}+--- Files managed by SPEC-KIT ---+${C_RESET}"
+                Write-C "  ${C_CYAN}+--- Files managed by SPEC Next Flow ---+${C_RESET}"
                 foreach ($mp in $MANAGED_PATHS) {
                     $fullPath = Join-Path $specDir $mp
                     if (Test-Path $fullPath -PathType Container) {
@@ -1939,9 +2123,9 @@ function Find-RunMode {
     } else {
         $specDir = (Get-Location).Path
     }
-    $speckitPath = Join-Path $specDir $SPECKIT_FILE
+    $snfPath = Join-Path $specDir $SPECKIT_FILE
 
-    if (Test-Path $speckitPath) {
+    if (Test-Path $snfPath) {
         $script:runMode = 'update'
         return $specDir
     }
@@ -2013,5 +2197,12 @@ function Main {
     }
 }
 
-Main
+try {
+    Main
+} catch {
+    Write-C ''
+    Write-Pad "${C_RED}Bootstrap failed: $($_.Exception.Message)${C_RESET}" 2
+    Write-C ''
+    exit 1
+}
 } @args

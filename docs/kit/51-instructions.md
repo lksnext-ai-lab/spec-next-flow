@@ -1,6 +1,6 @@
 ﻿# Copilot instructions
 
-Este documento explica qué son las **Copilot Instructions** en `spec-kit-template`, qué problema resuelven y cómo deben redactarse y mantenerse.
+Este documento explica qué son las **Copilot Instructions** en SPEC Next Flow, qué problema resuelven y cómo deben redactarse y mantenerse.
 
 ---
 

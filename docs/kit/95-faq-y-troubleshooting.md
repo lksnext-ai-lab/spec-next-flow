@@ -1,6 +1,6 @@
 ﻿# FAQ y troubleshooting
 
-Este documento recoge dudas frecuentes y problemas habituales al usar `spec-kit-template`, junto con soluciones prácticas (especialmente en Windows + VS Code + Copilot + MkDocs).
+Este documento recoge dudas frecuentes y problemas habituales al usar SPEC Next Flow, junto con soluciones prácticas (especialmente en Windows + VS Code + Copilot + MkDocs).
 
 ---
 

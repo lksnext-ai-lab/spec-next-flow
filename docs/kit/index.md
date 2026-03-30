@@ -1,6 +1,6 @@
-﻿# Kit: guía de uso y funcionamiento (spec-kit-template)
+﻿# Kit: guía de uso y funcionamiento (SPEC Next Flow)
 
-Esta sección documenta el **sistema** `spec-kit-template`: cómo está diseñado, cómo se usa con VS Code + Copilot y cómo mantener una especificación técnica en Markdown de forma iterativa.
+Esta sección documenta el **sistema** SPEC Next Flow: cómo está diseñado, cómo se usa con VS Code + Copilot y cómo mantener una especificación técnica en Markdown de forma iterativa.
 
 > Nota: La especificación de cada proyecto vive en `docs/spec/`.  
 > Este “Kit” explica el template y su modo de uso.

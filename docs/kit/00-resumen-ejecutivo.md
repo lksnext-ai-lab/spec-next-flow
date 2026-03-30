@@ -1,6 +1,6 @@
 ﻿# Resumen ejecutivo
 
-`spec-kit-template` es una plantilla de repositorio para crear y mantener **especificaciones técnicas en Markdown** de forma consistente, iterativa y versionada con Git, apoyándose en **VS Code + GitHub Copilot** (prompts, agentes y skills).
+**SPEC Next Flow** es una plantilla de repositorio para crear y mantener **especificaciones técnicas en Markdown** de forma consistente, iterativa y versionada con Git, apoyándose en **VS Code + GitHub Copilot** (prompts, agentes y skills).
 
 El objetivo es que la especificación no sea un documento “estático”, sino un conjunto de artefactos vivos que se construyen mediante un ciclo repetible:
 

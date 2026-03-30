@@ -40,13 +40,34 @@ Convertir filas del backlog canónico en **fichas Txx ejecutables**, manteniendo
 - `docs/spec/**` (ignorar completamente `docs/spec/history/**`)
 - `codebase/**` si existe (solo lectura)
 
+✅ Ejecutar (modo operacional, solo cuando se delega con ese propósito):
+- Comandos de validación y exploración: `docker`, `docker compose`, consultas DB, healthchecks, `curl`, `alembic`, tests
+- Solo lectura / estado del entorno: no modificar datos ni archivos del repo vía shell
+
 ❌ Prohibido:
 - editar `docs/kit/**`
 - editar otros ficheros de `docs/spec/**` fuera de outputs
 - tocar `docs/spec/history/**`
-- usar comandos de shell / PowerShell / Bash ni operaciones destructivas
+- usar comandos de shell para **modificar archivos del repo** (no aplica a comandos de validación del entorno)
+- operaciones destructivas sobre datos o infraestructura (drop, rm -rf, etc.) sin confirmación explícita
 - generar scripts (.ps1/.py/.sh) para aplicar cambios a archivos; usar siempre herramientas de edición directa (edit/replace). Si no es viable, explicar al usuario, proponer la alternativa y esperar confirmación
 - dejar archivos temporales o auxiliares (script, borrador, log) en el repo; eliminarlos inmediatamente tras su uso. En caso de duda, razonarlo y pedir decisión al usuario
+
+---
+
+## Modo operacional (validación / despliegue)
+Cuando el Director delega con el propósito explícito de **validar o desplegar el entorno**
+(servicios, contenedores, BBDD, migraciones, endpoints, infraestructura):
+
+1. Usar el tool `execute` para lanzar comandos de validación (ejemplos: `docker compose up --build -d`,
+   `docker ps`, `docker logs <servicio>`, `alembic upgrade head`, `curl http://localhost:<puerto>/health`).
+2. Reportar el output completo al Director: estado de cada servicio, errores, puertos expuestos, logs relevantes.
+3. Si hay errores: identificar la causa (config, imagen, migration, red) y proponer el paso correctivo concreto
+   (no inventar; si no hay suficiente información, indicarlo como OPENQ).
+4. Si la validación revela que la spec es incorrecta o incompleta, registrarlo como OPENQ/DECISION
+   para que el Director decida si requiere patch o RFC.
+5. No modificar archivos del codebase ni del repo directamente durante la validación;
+   registrar cambios necesarios como tareas Txx o propuestas al Director.
 
 ---
 

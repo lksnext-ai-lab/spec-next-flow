@@ -1,4 +1,4 @@
-# Spec Kit Template
+# SPEC Next Flow
 
 > **Versión:** `2.5.5` — fuente única en [`VERSION`](VERSION) <!-- x-release-please-version -->
 
@@ -30,13 +30,13 @@ El script de bootstrap crea automáticamente el workspace completo (spec + codeb
 **Windows (PowerShell):**
 
 ```powershell
-irm https://raw.githubusercontent.com/lksnext-ai-lab/spec-kit-template/main/tools/bootstrap.ps1 | iex
+irm https://raw.githubusercontent.com/lksnext-ai-lab/spec-next-flow/main/tools/bootstrap.ps1 | iex
 ```
 
 **macOS / Linux (Bash):**
 
 ```bash
-curl -sL https://raw.githubusercontent.com/lksnext-ai-lab/spec-kit-template/main/tools/bootstrap.sh | bash
+curl -sL https://raw.githubusercontent.com/lksnext-ai-lab/spec-next-flow/main/tools/bootstrap.sh | bash
 ```
 
 **Requisitos:** solo `git`. Opcionalmente: `gh` (GitHub CLI), `python 3.8+`, `code` (VS Code CLI).
@@ -82,7 +82,7 @@ Guía completa: [USAGE.md](USAGE.md).
 
 ## Estructura del workspace (recomendada)
 
-Spec Kit funciona como un **workspace multi-root** en VS Code con dos proyectos:
+SPEC Next Flow funciona como un **workspace multi-root** en VS Code con dos proyectos:
 
 ```
 mi-proyecto/

@@ -1,6 +1,6 @@
 ﻿# Prompts (prompt files)
 
-Este documento describe los **prompt files** del repo: qué son, cuáles incluye `spec-kit-template`, cuándo usar cada uno y qué salida esperar.
+Este documento describe los **prompt files** del repo: qué son, cuáles incluye SPEC Next Flow, cuándo usar cada uno y qué salida esperar.
 
 ---
 

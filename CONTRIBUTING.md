@@ -1,4 +1,4 @@
-# Contributing to Spec Kit Template
+# Contributing to SPEC Next Flow
 
 Thanks for your interest in contributing!
 

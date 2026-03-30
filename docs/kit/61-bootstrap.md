@@ -1,6 +1,6 @@
-# Bootstrap: instalar y actualizar SPEC KIT
+# Bootstrap: instalar y actualizar SPEC Next Flow
 
-El script de bootstrap (`tools/bootstrap.ps1` en Windows, `tools/bootstrap.sh` en Unix/Mac) automatiza la creación de un workspace completo de spec-kit en un solo comando.
+El script de bootstrap (`tools/bootstrap.ps1` en Windows, `tools/bootstrap.sh` en Unix/Mac) automatiza la creación de un workspace completo de SPEC Next Flow en un solo comando.
 
 Además, detecta instalaciones existentes y ofrece un flujo interactivo de **auto-actualización** para mantener el kit al día.
 
@@ -44,7 +44,7 @@ Si el script detecta el archivo `tools/.speckit` (generado en la primera instala
 
 ```powershell
 cd C:\Dev
-.\spec-kit-template\tools\bootstrap.ps1
+.\spec-next-flow\tools\bootstrap.ps1
 ```
 
 > Si PowerShell bloquea la ejecución de scripts: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
@@ -53,7 +53,7 @@ cd C:\Dev
 
 ```bash
 cd ~/Dev
-bash spec-kit-template/tools/bootstrap.sh
+bash spec-next-flow/tools/bootstrap.sh
 ```
 
 ---
@@ -140,7 +140,7 @@ El selector interactivo permite navegar con las flechas del teclado. Al mover en
 
     +-------------------------------------------------------+
     |  Creates a new private/public repo in your GitHub     |
-    |  org using the spec-kit-template. Requires the        |
+    |  org using the spec-next-flow. Requires the        |
     |  GitHub CLI (gh) to be installed and authenticated.   |
     |                                                       |
     +-------------------------------------------------------+
@@ -265,8 +265,8 @@ El workspace solo tendrá la carpeta `spec`. Se puede añadir el codebase más a
   |                                                              |
   +--------------------------------------------------------------+
   |                                                              |
-  |  SPEC KIT by LKS Next                                       |
-  |  Thank you for using SPEC KIT!                               |
+  |  SPEC Next Flow by LKS Next                                 |
+  |  Thank you for using SPEC Next Flow!                         |
   |                                                              |
   +==============================================================+
 ```
@@ -317,7 +317,7 @@ bash tools/bootstrap.sh --check
 
 ## Auto-actualización
 
-Si ejecutas el bootstrap en un proyecto que ya tiene SPEC KIT instalado, el script entra automáticamente en **modo actualización**.
+Si ejecutas el bootstrap en un proyecto que ya tiene SPEC Next Flow instalado, el script entra automáticamente en **modo actualización**.
 
 ### Detección
 
@@ -328,7 +328,7 @@ El script busca el archivo `tools/.speckit` en la carpeta del spec (relativo a l
   "version": "2.3.0",
   "installed": "2026-03-05T10:30:00Z",
   "updated": null,
-  "template": "lksnext-ai-lab/spec-kit-template",
+  "template": "lksnext-ai-lab/spec-next-flow",
   "mode": "template",
   "managed": [
     ".github/agents",
@@ -345,7 +345,7 @@ El script busca el archivo `tools/.speckit` en la carpeta del spec (relativo a l
 Cuando hay una nueva versión disponible:
 
 ```
-  Existing SPEC-KIT project detected
+  Existing SPEC Next Flow project detected
   Installed: v2.2.1
 
   New version available: v2.2.1 -> v2.3.0
@@ -406,7 +406,7 @@ La actualización solo afecta a los archivos "gestionados" por el kit:
 Para integrar la comprobación de versiones en un pipeline de CI:
 
 ```yaml
-- name: Check SPEC-KIT version
+- name: Check SPEC Next Flow version
   run: bash tools/bootstrap.sh --check
   # exit 0 = up to date, exit 1 = update available
 ```

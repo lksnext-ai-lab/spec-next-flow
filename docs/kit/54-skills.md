@@ -1,6 +1,6 @@
 ﻿# Skills
 
-Este documento describe qué son los **skills** en `spec-kit-template`, para qué sirven, cuáles incluye el repositorio y cómo ampliarlos.
+Este documento describe qué son los **skills** en SPEC Next Flow, para qué sirven, cuáles incluye el repositorio y cómo ampliarlos.
 
 ---
 

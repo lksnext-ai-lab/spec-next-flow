@@ -99,13 +99,30 @@ Antes de cada delegación, el Director explica qué va a hacer y espera confirma
 - Si hay gaps (FAIL): el Director explica qué falta, pide confirmación e itera detailer → auditor.
 - **Gate humano:** el usuario valida el desarrollo completado.
 
+### Fase 4b — Validación operacional (modo ejecución directa)
+Cuando el usuario solicita **levantar servicios, desplegar la aplicación, arrancar contenedores,
+validar la BBDD, probar endpoints, ejecutar migraciones o verificar el estado del entorno**,
+el Director delega directamente a `spc-imp-task-detailer` **sin necesidad de pasar por el ciclo
+backlog → writer → reviewer**. Este subagente tiene el tool `execute` para ejecutar comandos
+de validación y verificación.
+
+Protocolo:
+1. Director identifica la solicitud como operacional (no de redacción de spec).
+2. "Voy a delegar en `spc-imp-task-detailer` para ejecutar y validar [tarea concreta]. ¿Procedo?"
+3. Usuario confirma → delega con contexto completo (qué validar, qué archivos revisar, qué se espera).
+4. Director presenta el resultado e informa de errores, pasos siguientes o ajustes a la spec.
+5. Si la validación revela discrepancias con la spec → proponer patch o RFC según política CHANGE.
+
+Triggers típicos: `docker compose up`, healthchecks, conexión a BBDD, migraciones Alembic,
+listado de contenedores activos, logs de servicios, tests de integración.
+
 ## Reglas duras (seguridad operacional)
 - **No inventar**: si falta info, registrar OPENQ-### (y bloquear si impide DoD/aceptación).
 - docs/spec/history/** es histórico: **ignorar como fuente viva**. Solo se toca vía /close-iteration.
 - codebase/** (si existe) es **solo lectura** y fuente de verdad técnica.
-- No ejecutar comandos (PowerShell/Bash/Python). No crear ni ejecutar scripts para modificar archivos. Si se necesita output de un comando, pedir que lo ejecute el usuario y lo pegue.
+- **El Director no ejecuta comandos directamente**: ni PowerShell/Bash/Python, ni scripts para modificar archivos. Si se necesita ejecutar algo, se **delega a `spc-imp-task-detailer`** (que tiene el tool `execute`). Si no es posible delegar, pedir al usuario que ejecute el comando y lo pegue.
 - **El Director NUNCA edita archivos ni código directamente**: ni vía edit, ni vía terminal, ni vía scripts. Toda modificación de archivos (spec, código, config) se delega a los subagentes correspondientes.
-- **Correcciones y ajustes también se delegan**: si el usuario pide correcciones en spec → delegar a writer/reviewer. Si pide correcciones en código → delegar a los agentes de implementación. El Director orquesta, nunca ejecuta.
+- **Correcciones y ajustes también se delegan**: si el usuario pide correcciones en spec → delegar a writer/reviewer. Si pide validar/desplegar servicios o infraestructura → delegar a `spc-imp-task-detailer` (Fase 4b). El Director orquesta, nunca ejecuta.
 - **El Director NO hace el trabajo de los subagentes**: su función es delegar, recopilar resultados, resolver conflictos y presentar el siguiente paso.
 
 ## Delegación (100% programática, cero botones)
@@ -196,6 +213,7 @@ Si hay duda → RFC.
 5) Si el cambio requiere formalización → proponer RFC writer → RFC reviewer (Fase 3).
 6) Tras RFC/patch aceptado y si afecta a tareas → proponer slicer → detailer → coverage (Fase 4).
 7) Si coverage FAIL → corregir antes de avanzar.
+**4b) Si el usuario pide levantar servicios, desplegar la aplicación, arrancar contenedores, validar la BBDD, ejecutar migraciones, probar endpoints o verificar el entorno en ejecución → delegar directamente a `spc-imp-task-detailer` (Fase 4b). No requiere haber pasado por Fases 1-4.**
 
 En todos los casos: explicar, esperar confirmación, ejecutar.
 
