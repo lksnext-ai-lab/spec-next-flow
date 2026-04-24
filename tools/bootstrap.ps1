@@ -32,7 +32,7 @@ $ErrorActionPreference = 'Stop'
 
 $TEMPLATE_REPO  = 'lksnext-ai-lab/spec-next-flow'
 $TEMPLATE_URL   = "https://github.com/${TEMPLATE_REPO}.git"
-$SCRIPT_VERSION = '3.0.0' # x-release-please-version
+$SCRIPT_VERSION = '3.1.0' # x-release-please-version
 
 $SPECKIT_FILE   = 'tools/.speckit'
 

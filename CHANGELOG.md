@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.0] — 2026-04-25
+
+### Changed
+
+- Rework the Bash bootstrap wizard screen backend for VS Code Git Bash, separating visible terminal UI from captured stdout values.
+- Fix repeated header redraws across the interactive wizard by removing redundant pre-renders for step and choice screens.
+- Improve prompt, menu, changelog, and confirmation rendering so the bootstrap flow advances reliably through multiline and numeric-input fallbacks.
+
 ## [3.0.0] — 2026-03-31
 
 ### Changed

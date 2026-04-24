@@ -1,6 +1,6 @@
 # SPEC Next Flow
 
-> **Versión:** `3.0.0` — fuente única en [`VERSION`](VERSION) <!-- x-release-please-version -->
+> **Versión:** `3.1.0` — fuente única en [`VERSION`](VERSION) <!-- x-release-please-version -->
 
 Plantilla para crear **especificaciones técnicas** en Markdown con VS Code + GitHub Copilot, siguiendo un flujo agéntico: **Entender → Especificar → RFC → Implementar**, versionado con Git.
 

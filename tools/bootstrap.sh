@@ -17,7 +17,7 @@ set -euo pipefail
 
 TEMPLATE_REPO="lksnext-ai-lab/spec-next-flow"
 TEMPLATE_URL="https://github.com/$TEMPLATE_REPO.git"
-SCRIPT_VERSION="3.0.0" # x-release-please-version
+SCRIPT_VERSION="3.1.0" # x-release-please-version
 
 SPECKIT_FILE="tools/.speckit"
 
@@ -90,6 +90,8 @@ C_SHOW='\033[?25h'
 
 # ── State ─────────────────────────────────────────────────
 USE_TUI=false
+UI_BACKEND="stream"
+UI_CAPTURE_SAFE=false
 CURRENT_STEP=0
 TOTAL_STEPS=6
 
@@ -109,6 +111,7 @@ UPDATE_TMP_DIR=""
 UPDATED_COUNT=0
 ADDED_COUNT=0
 UPDATED_FOLDERS=()
+CHOICE_CONTEXT_LINES=()
 
 STEP_LABELS=("Prerequisites" "Project" "Spec repo" "Codebase" "Extras" "Confirm")
 
@@ -116,29 +119,103 @@ STEP_LABELS=("Prerequisites" "Project" "Spec repo" "Codebase" "Extras" "Confirm"
 # TUI HELPERS
 # ═══════════════════════════════════════════════════════════════
 
-test_tui_support() {
-    [[ -t 1 ]] || { echo false; return; }
+ui_detect_backend() {
+    if [[ "${TERM_PROGRAM:-}" == "vscode" && -n "${MSYSTEM:-}" ]]; then
+        if ui_probe_anchored_body; then
+            echo "anchored_body"
+        else
+            echo "fullscreen_redraw"
+        fi
+        return
+    fi
+    [[ -t 0 ]] && [[ -t 1 ]] || { echo "stream"; return; }
     local rows
     rows=$(tput lines 2>/dev/null || echo 0)
     local min=$(( HEADER_HEIGHT + STEP_AREA_HEIGHT + PROGRESS_HEIGHT + 2 ))
-    [[ $rows -ge $min ]] && echo true || echo false
+    [[ $rows -ge $min ]] && echo "full_tui" || echo "stream"
+}
+
+ui_is_full_tui() {
+    [[ "$UI_BACKEND" == "full_tui" ]]
+}
+
+ui_is_fullscreen_redraw() {
+    [[ "$UI_BACKEND" == "fullscreen_redraw" ]]
+}
+
+ui_is_anchored_body() {
+    [[ "$UI_BACKEND" == "anchored_body" ]]
+}
+
+ui_is_stream() {
+    [[ "$UI_BACKEND" == "stream" ]]
+}
+
+ui_supports_prompt_screen() {
+    ui_is_full_tui || ui_is_fullscreen_redraw || ui_is_anchored_body
+}
+
+ui_uses_line_input() {
+    ui_is_fullscreen_redraw || ui_is_anchored_body
+}
+
+ui_probe_anchored_body() {
+    [[ -t 0 ]] && [[ -t 1 ]] || return 1
+    ui_can_write_tty || return 1
+    tput cup 0 0 >/dev/null 2>&1 || return 1
+
+    local old_settings response="" ch=""
+    old_settings=$(stty -g </dev/tty 2>/dev/null) || return 1
+    stty raw -echo min 0 </dev/tty
+    printf '\033[6n' >/dev/tty
+
+    local _
+    for _ in 1 2 3 4 5; do
+        if IFS= read -rsn1 -t 0.1 ch </dev/tty; then
+            response+="$ch"
+            [[ "$ch" == "R" ]] && break
+        fi
+    done
+    stty "$old_settings" </dev/tty
+
+    [[ "$response" =~ $'\e'\[[0-9]+\;[0-9]+R ]]
 }
 
 cursor_at() {
-    $USE_TUI && tput cup "$1" "${2:-0}"
+    if ui_is_full_tui || ui_is_anchored_body; then
+        if [[ "${UI_CAPTURE_SAFE}" == true ]] && ui_can_write_tty; then
+            tput cup "$1" "${2:-0}" >/dev/tty 2>/dev/null || ui_printf '\033[%d;%dH' "$(( $1 + 1 ))" "$(( ${2:-0} + 1 ))"
+        else
+            tput cup "$1" "${2:-0}" 2>/dev/null || printf '\033[%d;%dH' "$(( $1 + 1 ))" "$(( ${2:-0} + 1 ))"
+        fi
+    fi
 }
 
 clear_step_area() {
-    if ! $USE_TUI; then
-        if ! $YES; then
+    if ui_is_fullscreen_redraw; then
+        if [[ "${UI_CAPTURE_SAFE}" == true ]] && ui_can_write_tty; then
+            clear >/dev/tty
+            show_header >/dev/tty
+        else
             clear
+            show_header
         fi
-        show_header
+        return
+    fi
+    if ui_is_stream; then
+        return
+    fi
+    if $HEADER_ANIMATED || ui_is_anchored_body; then
+        cursor_at "$STEP_AREA_TOP" 0
+        for (( i=0; i<STEP_AREA_HEIGHT; i++ )); do
+            ui_printf '\033[K\n'
+        done
+        cursor_at "$STEP_AREA_TOP" 0
         return
     fi
     cursor_at "$STEP_AREA_TOP" 0
     for (( i=0; i<STEP_AREA_HEIGHT; i++ )); do
-        printf '\033[K\n'
+        ui_printf '\033[K\n'
     done
     cursor_at "$STEP_AREA_TOP" 0
 }
@@ -159,9 +236,48 @@ w_pad() {
     w_line "${pad}${text}" "$color"
 }
 
+ui_can_write_tty() {
+    [[ -e /dev/tty ]] && [[ -w /dev/tty ]]
+}
+
+ui_printf() {
+    if [[ "${UI_CAPTURE_SAFE}" == true ]] && ui_can_write_tty; then
+        printf "$@" >/dev/tty
+    else
+        printf "$@"
+    fi
+}
+
+ui_newline() {
+    ui_printf '\n'
+}
+
+ui_line() {
+    local text="$1" color="${2:-}"
+    if [[ -n "$color" ]]; then
+        ui_printf "${color}%s${C_RESET}\n" "$text"
+    else
+        ui_printf '%s\n' "$text"
+    fi
+}
+
+ui_pad() {
+    local text="$1" indent="${2:-2}" color="${3:-}"
+    local pad
+    pad=$(printf '%*s' "$indent" '')
+    ui_line "${pad}${text}" "$color"
+}
+
 # ═══════════════════════════════════════════════════════════════
 # HEADER
 # ═══════════════════════════════════════════════════════════════
+
+pad_right_chars() {
+    local text="$1" width="$2"
+    local pad_count=$(( width - ${#text} ))
+    (( pad_count < 0 )) && pad_count=0
+    printf '%s%*s' "$text" "$pad_count" ''
+}
 
 get_header_lines() {
     local content_width=76
@@ -198,10 +314,10 @@ get_header_lines() {
         "$top_line" \
         "╔══${mid_top}${fill}╗" \
         "║${mid_bottom}${mid_bottom_gap}║" \
-        "║$(printf '%*s' "$content_width" '')║" \
-        "║$(printf '%-*s' "$content_width" "$flow1")║" \
-        "║$(printf '%-*s' "$content_width" "$flow2")║" \
-        "║$(printf '%-*s' "$content_width" "$flow3")║" \
+        "║$(pad_right_chars '' "$content_width")║" \
+        "║$(pad_right_chars "$flow1" "$content_width")║" \
+        "║$(pad_right_chars "$flow2" "$content_width")║" \
+        "║$(pad_right_chars "$flow3" "$content_width")║" \
         "║${flow4_base}${version_gap}${version_text}║" \
         "║${flow5_base}${byline_gap}${byline_text}║" \
         "╚${bottom_fill}╝"
@@ -229,7 +345,7 @@ render_flow_inner() {
         esac
     done
 
-    printf '%s' "$out"
+    printf '%b' "$out"
 }
 
 render_flow_shadow_inner() {
@@ -245,7 +361,7 @@ render_flow_shadow_inner() {
         fi
     done
 
-    printf '%s' "$out"
+    printf '%b' "$out"
 }
 
 render_header_line() {
@@ -426,7 +542,7 @@ show_boot_animation() {
 
 show_header() {
     # Animated intro only on first display when TUI is active
-    if ! $HEADER_ANIMATED && $USE_TUI; then
+    if ! $HEADER_ANIMATED && ui_is_full_tui; then
         HEADER_ANIMATED=true
         show_boot_animation
         # Animation already drew the full header — pad to fixed height
@@ -434,7 +550,7 @@ show_header() {
         for (( i=header_lines; i<HEADER_HEIGHT; i++ )); do echo ''; done
         return
     fi
-    $USE_TUI && clear
+    ui_is_full_tui && clear
 
     local -a lines=()
     while IFS= read -r line; do
@@ -449,6 +565,7 @@ show_header() {
     # Pad header to fixed height
     local header_lines=${#lines[@]}
     for (( i=header_lines; i<HEADER_HEIGHT; i++ )); do echo ''; done
+    HEADER_ANIMATED=true
 }
 
 # ═══════════════════════════════════════════════════════════════
@@ -477,10 +594,40 @@ show_progress_bar() { :; }
 show_step_header() {
     local title="$1"
     clear_step_area
-    echo ''
-    w_pad "$(printf "${C_BOLD}${C_WHITE}%s${C_RESET}" "$title")"
-    w_pad "$(get_progress_divider)"
-    echo ''
+    ui_newline
+    ui_pad "$(printf "${C_BOLD}${C_WHITE}%s${C_RESET}" "$title")"
+    ui_pad "$(get_progress_divider)"
+    ui_newline
+}
+
+render_choice_screen() {
+    local title="$1"
+
+    if [[ "$RUN_MODE" == "install" ]]; then
+        show_step_header "$title"
+        return
+    fi
+
+    clear_step_area
+    ui_newline
+    ui_pad "$(printf "${C_BOLD}${C_WHITE}%s${C_RESET}" "$title")"
+    for line in "${CHOICE_CONTEXT_LINES[@]}"; do
+        [[ -n "$line" ]] && ui_pad "$line"
+    done
+    ui_newline
+}
+
+render_log_screen() {
+    local title="$1"
+    shift
+
+    clear_step_area
+    ui_newline
+    ui_pad "$(printf "${C_BOLD}${C_WHITE}%s${C_RESET}" "$title")"
+    ui_newline
+    for line in "$@"; do
+        [[ -n "$line" ]] && ui_pad "$line"
+    done
 }
 
 # ═══════════════════════════════════════════════════════════════
@@ -499,41 +646,59 @@ render_step_content() {
     clear_step_area
 
     # Row 0-1: step header + divider
-    w_pad "$(printf "${C_BOLD}${C_WHITE}%s${C_RESET}" "$step_title")"
-    w_pad "$(get_progress_divider)"
-    echo ''
+    ui_pad "$(printf "${C_BOLD}${C_WHITE}%s${C_RESET}" "$step_title")"
+    ui_pad "$(get_progress_divider)"
+    ui_newline
     # Summary lines
     for line in "${summaries[@]}"; do
-        [[ -n "$line" ]] && w_pad "$line"
+        [[ -n "$line" ]] && ui_pad "$line"
     done
+
+    if ui_is_fullscreen_redraw || ui_is_anchored_body; then
+        if [[ -n "$error_msg" ]]; then
+            ui_pad "$(printf "${C_RED}%s${C_RESET}" "$error_msg")"
+        else
+            ui_newline
+        fi
+        [[ -n "$footer" ]] && ui_pad "$(printf "${C_DIM}%s${C_RESET}" "$footer")"
+        if [[ -n "$label" ]] && [[ -n "$input_prefix" ]]; then
+            ui_printf "  ${C_BOLD}${C_WHITE}%s${C_RESET}  %b" "$label" "$input_prefix"
+        elif [[ -n "$label" ]]; then
+            ui_pad "$(printf "${C_BOLD}${C_WHITE}%s${C_RESET}" "$label")"
+        elif [[ -n "$input_prefix" ]]; then
+            ui_printf '  %b' "$input_prefix"
+        fi
+        return
+    fi
+
     # Label + input on the same line
     if [[ -n "$label" ]] && [[ -n "$input_prefix" ]]; then
-        printf "  ${C_BOLD}${C_WHITE}%s${C_RESET}  %b" "$label" "$input_prefix"
-        printf '\033[s'
-        echo ''
+        ui_printf "  ${C_BOLD}${C_WHITE}%s${C_RESET}  %b" "$label" "$input_prefix"
+        ui_printf '\033[s'
+        ui_newline
     elif [[ -n "$label" ]]; then
-        w_pad "$(printf "${C_BOLD}${C_WHITE}%s${C_RESET}" "$label")"
+        ui_pad "$(printf "${C_BOLD}${C_WHITE}%s${C_RESET}" "$label")"
     elif [[ -n "$input_prefix" ]]; then
-        printf '  %b' "$input_prefix"
-        printf '\033[s'
-        echo ''
+        ui_printf '  %b' "$input_prefix"
+        ui_printf '\033[s'
+        ui_newline
     fi
 
     # Error or blank
     if [[ -n "$error_msg" ]]; then
-        w_pad "$(printf "${C_RED}%s${C_RESET}" "$error_msg")"
+        ui_pad "$(printf "${C_RED}%s${C_RESET}" "$error_msg")"
     else
-        echo ''
+        ui_newline
     fi
 
     # Footer
-    [[ -n "$footer" ]] && w_pad "$(printf "${C_DIM}%s${C_RESET}" "$footer")"
+    [[ -n "$footer" ]] && ui_pad "$(printf "${C_DIM}%s${C_RESET}" "$footer")"
 
     # Progress bar
     show_progress_bar
 
     # Restore cursor to input line
-    printf '\033[u'
+    ui_printf '\033[u'
 }
 
 # Shared ReadKey loop for text input. Returns the typed string on stdout.
@@ -542,17 +707,17 @@ render_step_content() {
 read_text_key() {
     local allow_back="${1:-false}"
     local buffer="" old_settings
-    old_settings=$(stty -g)
-    stty raw -echo
+    old_settings=$(stty -g </dev/tty)
+    stty raw -echo </dev/tty
     while true; do
         local ch
-        IFS= read -rsn1 ch
+        IFS= read -rsn1 ch </dev/tty
         case "$ch" in
             $'\x1b')
                 local seq=""
-                IFS= read -rsn4 -t 0.05 seq || true
+                IFS= read -rsn4 -t 0.05 seq </dev/tty || true
                 if [[ -z "$seq" ]] && [[ "$allow_back" == "true" ]]; then
-                    stty "$old_settings"
+                    stty "$old_settings" </dev/tty
                     printf '\n' >/dev/tty
                     return 2
                 fi
@@ -564,7 +729,7 @@ read_text_key() {
                 fi
                 ;;
             $'\r'|$'\n')
-                stty "$old_settings"
+                stty "$old_settings" </dev/tty
                 printf '\n' >/dev/tty
                 local trimmed="${buffer## }"
                 trimmed="${trimmed%% }"
@@ -572,7 +737,7 @@ read_text_key() {
                 return 0
                 ;;
             $'\x03')
-                stty "$old_settings"
+                stty "$old_settings" </dev/tty
                 printf '\n' >/dev/tty
                 exit 130
                 ;;
@@ -581,6 +746,21 @@ read_text_key() {
                 ;;
         esac
     done
+}
+
+read_text_line() {
+    local allow_back="${1:-false}"
+    local value=""
+
+    IFS= read -r value </dev/tty
+    if [[ "$allow_back" == "true" ]] && [[ "$value" == $'\x1b' ]]; then
+        return 2
+    fi
+
+    value="${value## }"
+    value="${value%% }"
+    printf '%s\n' "$value"
+    return 0
 }
 
 # read_value prompt [default] [required] [allow_back] [step_title] [hint] [footer] [summaries...]
@@ -597,17 +777,21 @@ read_value() {
 
     local display_default=""
     [[ -n "$default" ]] && display_default=" $(printf "${C_DIM}[%s]${C_RESET}" "$default")"
-    if [[ -n "$step_title" ]] && [[ -t 0 ]]; then
+    if [[ -n "$step_title" ]] && [[ -t 0 ]] && ui_supports_prompt_screen; then
         # === Anchored layout: full step-area repaint ===
         local input_prefix
         input_prefix="$(printf "${C_CYAN}▸${C_RESET}%b: " "$display_default")"
         local error_msg=""
         while true; do
-            render_step_content "$step_title" "$prompt" "$input_prefix" "$hint" "$footer" "$error_msg" "${summaries[@]}"
+            UI_CAPTURE_SAFE=true render_step_content "$step_title" "$prompt" "$input_prefix" "$hint" "$footer" "$error_msg" "${summaries[@]}"
 
             local _rc=0
             local raw
-            raw=$(read_text_key "$allow_back") || _rc=$?
+            if ui_uses_line_input; then
+                raw=$(read_text_line "$allow_back") || _rc=$?
+            else
+                raw=$(read_text_key "$allow_back") || _rc=$?
+            fi
             if [[ $_rc -eq 2 ]]; then return 2; fi
 
             if [[ -z "$raw" ]]; then
@@ -628,7 +812,7 @@ read_value() {
         if [[ -z "$raw" ]]; then
             if [[ -n "$default" ]]; then printf '%s\n' "$default"; return 0; fi
             if [[ "$required" == "true" ]]; then
-                w_pad "Value required." 2 "$C_RED"
+                UI_CAPTURE_SAFE=true ui_pad "Value required." 2 "$C_RED"
                 read_value "$prompt" "$default" "$required" "$allow_back" "$step_title" "$hint" "$footer" "${summaries[@]}"
                 return $?
             fi
@@ -638,14 +822,14 @@ read_value() {
         return 0
     else
         # === Simplest: read from stdin ===
-        printf "  ${C_CYAN}▸${C_RESET} %b%b: " "$prompt" "$display_default"
+        printf "  ${C_CYAN}▸${C_RESET} %b%b: " "$prompt" "$display_default" >/dev/tty
         local val
-        read -r val
+        read -r val </dev/tty
         val="${val## }" ; val="${val%% }"
         if [[ -z "$val" ]]; then
             if [[ -n "$default" ]]; then echo "$default"; return; fi
             if [[ "$required" == "true" ]]; then
-                w_pad "Value required." 2 "$C_RED"
+                UI_CAPTURE_SAFE=true ui_pad "Value required." 2 "$C_RED"
                 read_value "$prompt" "$default" "$required" "$allow_back" "$step_title" "$hint" "$footer" "${summaries[@]}"
                 return
             fi
@@ -669,11 +853,11 @@ read_yesno() {
 
     local yn_hint
     [[ "$default" == "true" ]] && yn_hint="Y/n" || yn_hint="y/N"
-    if [[ -n "$step_title" ]] && [[ -t 0 ]] && [[ -t 1 ]]; then
+    if [[ -n "$step_title" ]] && [[ -t 0 ]] && [[ -t 1 ]] && ui_supports_prompt_screen; then
         # === Anchored layout: full step-area repaint ===
         local input_prefix
         input_prefix="$(printf "${C_CYAN}▸${C_RESET} ${C_DIM}[%s]${C_RESET}: " "$yn_hint")"
-        render_step_content "$step_title" "$prompt" "$input_prefix" "$hint" "$footer" "" "${summaries[@]}"
+        UI_CAPTURE_SAFE=true render_step_content "$step_title" "$prompt" "$input_prefix" "$hint" "$footer" "" "${summaries[@]}"
     elif [[ "$allow_back" == "true" ]]; then
         printf "  ${C_CYAN}▸${C_RESET} %s ${C_DIM}[%s]${C_RESET}: " "$prompt" "$yn_hint"
     else
@@ -683,11 +867,11 @@ read_yesno() {
     if [[ "$allow_back" == "true" ]] && [[ -t 0 ]] && [[ -t 1 ]]; then
         while true; do
             local char
-            IFS= read -rsn1 char
+            IFS= read -rsn1 char </dev/tty
             case "$char" in
                 $'\x1b')
                     local seq
-                    read -rsn2 -t 0.1 seq || true
+                    read -rsn2 -t 0.1 seq </dev/tty || true
                     if [[ -z "$seq" ]]; then
                         echo ''
                         return 2
@@ -709,7 +893,7 @@ read_yesno() {
         done
     else
         local val
-        read -r val
+        read -r val </dev/tty
         if [[ -z "$val" ]]; then
             [[ "$default" == "true" ]] && return 0 || return 1
         fi
@@ -721,8 +905,8 @@ read_continue() {
     $YES && return 0
 
     echo ''
-    printf "  ${C_DIM}%s${C_RESET}\n" "Enter  Continue"
-    read -r _
+    printf "  ${C_DIM}%s${C_RESET}\n" "Enter  Continue" >/dev/tty
+    read -r _ </dev/tty
 }
 
 # ═══════════════════════════════════════════════════════════════
@@ -765,19 +949,29 @@ read_interactive_choice() {
 
     $YES && { echo "$default_idx"; return; }
 
-    # Fallback if not a terminal
-    if [[ ! -t 0 ]] || [[ ! -t 1 ]]; then
+    render_numeric_choice_fallback() {
+        local title_already_rendered=false
+        if ui_uses_line_input; then
+            UI_CAPTURE_SAFE=true render_choice_screen "$title"
+            title_already_rendered=true
+        fi
+        if ! $title_already_rendered; then
+            UI_CAPTURE_SAFE=true ui_pad "$(printf "${C_BOLD}${C_WHITE}%s${C_RESET}" "$title")"
+        fi
         for (( i=0; i<opt_count; i++ )); do
             local num=$(( i + 1 ))
             local marker=""
             (( i == default_idx )) && marker=" $(printf "${C_GREEN}<- default${C_RESET}")"
-            w_pad "$(printf "${C_BOLD}[%d]${C_RESET} %s%b" "$num" "${options[$i]}" "$marker")" 4
+            UI_CAPTURE_SAFE=true ui_pad "$(printf "${C_BOLD}[%d]${C_RESET} %s%b" "$num" "${options[$i]}" "$marker")" 4
+            if [[ -n "${hints[$i]:-}" ]]; then
+                UI_CAPTURE_SAFE=true ui_pad "$(printf "${C_DIM}%s${C_RESET}" "${hints[$i]}")" 6
+            fi
         done
-        echo ''
+        UI_CAPTURE_SAFE=true ui_newline
         local def_num=$(( default_idx + 1 ))
-        printf "  ${C_CYAN}▸${C_RESET} Choose ${C_DIM}[%d]${C_RESET}: " "$def_num"
+        printf "  ${C_CYAN}▸${C_RESET} Choose ${C_DIM}[%d]${C_RESET}: " "$def_num" >/dev/tty
         local val
-        read -r val
+        read -r val </dev/tty
         if [[ -z "$val" ]]; then echo "$default_idx"; return; fi
         if [[ "$val" =~ ^[0-9]+$ ]] && (( val >= 1 && val <= opt_count )); then
             echo $(( val - 1 ))
@@ -785,13 +979,24 @@ read_interactive_choice() {
         fi
         echo "$default_idx"
         return
+    }
+
+    if ui_uses_line_input; then
+        render_numeric_choice_fallback
+        return
+    fi
+
+    # Fallback if not a terminal
+    if [[ ! -t 0 ]] || [[ ! -t 1 ]]; then
+        render_numeric_choice_fallback
+        return
     fi
 
     local total_lines=$(( 1 + opt_count + 1 + 1 ))
 
     # Hide cursor
-    printf "${C_HIDE}"
-    trap 'printf "${C_SHOW}"' RETURN
+    UI_CAPTURE_SAFE=true ui_printf "${C_HIDE}"
+    trap 'UI_CAPTURE_SAFE=true ui_printf "${C_SHOW}"' RETURN
 
     # Reserve space to prevent scroll-induced corruption
     for (( i=0; i<total_lines; i++ )); do echo ''; done
@@ -801,62 +1006,67 @@ read_interactive_choice() {
     # Use device status report for actual cursor position
     local actual_row
     local old_settings
-    old_settings=$(stty -g)
-    stty raw -echo min 0
-    printf '\033[6n'
+    old_settings=$(stty -g </dev/tty)
+    stty raw -echo min 0 </dev/tty
+    printf '\033[6n' >/dev/tty
     local response=""
     while true; do
         local ch
-        read -rsn1 -t 1 ch || break
+        read -rsn1 -t 1 ch </dev/tty || break
         response+="$ch"
         [[ "$ch" == "R" ]] && break
     done
-    stty "$old_settings"
+    stty "$old_settings" </dev/tty
     response="${response#*[}"
     actual_row="${response%;*}"
+    if [[ ! "$actual_row" =~ ^[0-9]+$ ]]; then
+        UI_CAPTURE_SAFE=true ui_printf "${C_SHOW}"
+        render_numeric_choice_fallback
+        return
+    fi
     local start_row=$(( actual_row - total_lines ))
 
     while true; do
         # Move to start and clear
-        tput cup $(( start_row - 1 )) 0 2>/dev/null || printf "\033[${start_row};1H"
-        for (( i=0; i<total_lines; i++ )); do printf '\033[K\n'; done
-        tput cup $(( start_row - 1 )) 0 2>/dev/null || printf "\033[${start_row};1H"
+        UI_CAPTURE_SAFE=true cursor_at $(( start_row - 1 )) 0
+        for (( i=0; i<total_lines; i++ )); do UI_CAPTURE_SAFE=true ui_printf '\033[K\n'; done
+        UI_CAPTURE_SAFE=true cursor_at $(( start_row - 1 )) 0
 
         # Title
-        w_pad "$(printf "${C_BOLD}${C_WHITE}%s${C_RESET}" "$title")"
+        UI_CAPTURE_SAFE=true ui_pad "$(printf "${C_BOLD}${C_WHITE}%s${C_RESET}" "$title")"
 
         # Options
         for (( i=0; i<opt_count; i++ )); do
             if (( i == selected )); then
-                w_pad "$(printf "${C_CYAN}${C_BOLD}--> * %s${C_RESET}" "${options[$i]}")" 4
+                UI_CAPTURE_SAFE=true ui_pad "$(printf "${C_CYAN}${C_BOLD}--> * %s${C_RESET}" "${options[$i]}")" 4
             else
-                w_pad "$(printf "${C_DIM}    o %s${C_RESET}" "${options[$i]}")" 4
+                UI_CAPTURE_SAFE=true ui_pad "$(printf "${C_DIM}    o %s${C_RESET}" "${options[$i]}")" 4
             fi
         done
 
-        echo ''
+        UI_CAPTURE_SAFE=true ui_newline
 
         local footer_hint="Up/Down Navigate   Enter Select"
         $allow_back && footer_hint="Esc Back   Up/Down Navigate   Enter Select"
-        printf "  ${C_DIM}%s${C_RESET}\n" "$footer_hint"
+        UI_CAPTURE_SAFE=true ui_printf "  ${C_DIM}%s${C_RESET}\n" "$footer_hint"
 
         # Read key
         local key
-        read -rsn1 key
+        read -rsn1 key </dev/tty
         case "$key" in
             $'\x1b')
                 local seq
-                read -rsn2 -t 0.1 seq || true
+            read -rsn2 -t 0.1 seq </dev/tty || true
                 case "$seq" in
                     '[A') (( selected > 0 )) && (( selected-- )) || true ;;
                     '[B') (( selected < opt_count - 1 )) && (( selected++ )) || true ;;
                     '')
                         # Pure Escape (no arrow sequence)
                         if $allow_back; then
-                            printf "${C_SHOW}"
-                            tput cup $(( start_row - 1 )) 0 2>/dev/null || printf "\033[${start_row};1H"
-                            for (( i=0; i<total_lines; i++ )); do printf '\033[K\n'; done
-                            tput cup $(( start_row - 1 )) 0 2>/dev/null || printf "\033[${start_row};1H"
+                            UI_CAPTURE_SAFE=true ui_printf "${C_SHOW}"
+                            UI_CAPTURE_SAFE=true cursor_at $(( start_row - 1 )) 0
+                            for (( i=0; i<total_lines; i++ )); do UI_CAPTURE_SAFE=true ui_printf '\033[K\n'; done
+                            UI_CAPTURE_SAFE=true cursor_at $(( start_row - 1 )) 0
                             echo "-1"
                             return
                         fi
@@ -864,11 +1074,11 @@ read_interactive_choice() {
                 esac
                 ;;
             '') # Enter
-                printf "${C_SHOW}"
-                tput cup $(( start_row - 1 )) 0 2>/dev/null || printf "\033[${start_row};1H"
-                for (( i=0; i<total_lines; i++ )); do printf '\033[K\n'; done
-                tput cup $(( start_row - 1 )) 0 2>/dev/null || printf "\033[${start_row};1H"
-                w_pad "$(printf "${C_GREEN}✓${C_RESET} %s" "${options[$selected]}")" 4
+                UI_CAPTURE_SAFE=true ui_printf "${C_SHOW}"
+                UI_CAPTURE_SAFE=true cursor_at $(( start_row - 1 )) 0
+                for (( i=0; i<total_lines; i++ )); do UI_CAPTURE_SAFE=true ui_printf '\033[K\n'; done
+                UI_CAPTURE_SAFE=true cursor_at $(( start_row - 1 )) 0
+                UI_CAPTURE_SAFE=true ui_pad "$(printf "${C_GREEN}✓${C_RESET} %s" "${options[$selected]}")" 4
                 echo "$selected"
                 return
                 ;;
@@ -1035,8 +1245,10 @@ get_project_config() {
 
 get_spec_config() {
     while true; do
-        show_step_header 'Spec repository'
-        show_progress_bar
+        if ! ui_uses_line_input; then
+            show_step_header 'Spec repository'
+            show_progress_bar
+        fi
 
         local gh_label gh_hint default_choice
         if [[ -n "$HAS_GH" ]]; then
@@ -1126,8 +1338,10 @@ get_spec_config() {
 
 get_codebase_config() {
     while true; do
-        show_step_header 'Codebase project'
-        show_progress_bar
+        if ! ui_uses_line_input; then
+            show_step_header 'Codebase project'
+            show_progress_bar
+        fi
 
         local choice
         local default_choice=0
@@ -1206,8 +1420,10 @@ get_codebase_config() {
 # ═══════════════════════════════════════════════════════════════
 
 get_extras_config() {
-    show_step_header 'Optional setup'
-    show_progress_bar
+    if ! ui_uses_line_input; then
+        show_step_header 'Optional setup'
+        show_progress_bar
+    fi
 
     INSTALL_VENV=false
     INSTALL_EXT=false
@@ -1248,14 +1464,8 @@ get_extras_config() {
 # ═══════════════════════════════════════════════════════════════
 
 show_confirmation_summary() {
-    show_step_header 'Review and confirm'
-    show_progress_bar
-
-    w_pad "$(printf "${C_BOLD}Project${C_RESET}      ${C_WHITE}%s${C_RESET}" "$PROJECT_NAME")" 4
-
     local loc_extra=""
     $CREATE_BASE_DIR && loc_extra="  $(printf "${C_YELLOW}(will be created)${C_RESET}")"
-    w_pad "$(printf "${C_BOLD}Location${C_RESET}     %s%b" "$BASE_DIR" "$loc_extra")" 4
 
     local spec_desc
     case "$SPEC_MODE" in
@@ -1263,7 +1473,6 @@ show_confirmation_summary() {
         clone)    spec_desc="Clone template -> ${SPEC_NAME}" ;;
         existing) spec_desc="Existing repo -> ${SPEC_PATH}" ;;
     esac
-    w_pad "$(printf "${C_BOLD}Spec repo${C_RESET}    %s" "$spec_desc")" 4
 
     local cb_desc
     case "$CB_MODE" in
@@ -1272,15 +1481,30 @@ show_confirmation_summary() {
         empty)    cb_desc="New empty -> ${CB_NAME}" ;;
         skip)     cb_desc="$(printf "${C_DIM}Skipped${C_RESET}")" ;;
     esac
-    w_pad "$(printf "${C_BOLD}Codebase${C_RESET}     %s" "$cb_desc")" 4
 
     local venv_txt ext_txt open_txt
     $INSTALL_VENV && venv_txt="$(printf "${C_GREEN}Yes${C_RESET}")" || venv_txt="$(printf "${C_DIM}No${C_RESET}")"
     $INSTALL_EXT  && ext_txt="$(printf "${C_GREEN}Yes${C_RESET}")"  || ext_txt="$(printf "${C_DIM}No${C_RESET}")"
     $OPEN_VSCODE  && open_txt="$(printf "${C_GREEN}Yes${C_RESET}")" || open_txt="$(printf "${C_DIM}No${C_RESET}")"
-    w_pad "$(printf "${C_BOLD}Venv${C_RESET} %b  ${C_BOLD}Extensions${C_RESET} %b  ${C_BOLD}Open VS Code${C_RESET} %b" "$venv_txt" "$ext_txt" "$open_txt")" 4
 
-    echo ''
+    local -a review_lines=()
+    review_lines+=("$(printf "${C_BOLD}Project${C_RESET}      ${C_WHITE}%s${C_RESET}" "$PROJECT_NAME")")
+    review_lines+=("$(printf "${C_BOLD}Location${C_RESET}     %s%b" "$BASE_DIR" "$loc_extra")")
+    review_lines+=("$(printf "${C_BOLD}Spec repo${C_RESET}    %s" "$spec_desc")")
+    review_lines+=("$(printf "${C_BOLD}Codebase${C_RESET}     %s" "$cb_desc")")
+    review_lines+=("$(printf "${C_BOLD}Venv${C_RESET} %b  ${C_BOLD}Extensions${C_RESET} %b  ${C_BOLD}Open VS Code${C_RESET} %b" "$venv_txt" "$ext_txt" "$open_txt")")
+
+    if ui_uses_line_input; then
+        CHOICE_CONTEXT_LINES=("${review_lines[@]}" "")
+    else
+        show_step_header 'Review and confirm'
+        show_progress_bar
+        local review_line
+        for review_line in "${review_lines[@]}"; do
+            w_pad "$review_line" 4
+        done
+        echo ''
+    fi
 
     local choice
     choice=$(read_interactive_choice \
@@ -1294,6 +1518,7 @@ show_confirmation_summary() {
         "Apply all settings now: create repos, generate workspace and .speckit files, and configure extras." \
         "Return to the previous step and review or modify your choices." \
         "Quit the bootstrap wizard without making any changes.")
+    CHOICE_CONTEXT_LINES=()
 
     if [[ "$choice" == "-1" ]] || [[ "$choice" == "1" ]]; then STEP_RESULT='back'; return; fi
     if [[ "$choice" == "2" ]]; then STEP_RESULT='exit'; return; fi
@@ -1664,6 +1889,15 @@ WSJSON
 
 show_install_summary() {
     local workspace_file="$1" spec_dir="$2" codebase_dir="$3"
+    local box_inner_width=60
+
+    summary_box_line() {
+        printf "  ${C_GREEN}║${C_RESET} %-${box_inner_width}.${box_inner_width}s ${C_GREEN}║${C_RESET}\n" "$1"
+    }
+
+    summary_box_blank() {
+        summary_box_line ""
+    }
 
     if $USE_TUI; then
         cursor_at $(( PROGRESS_TOP + PROGRESS_HEIGHT + 1 )) 0
@@ -1676,32 +1910,32 @@ show_install_summary() {
 
     echo ''
     printf "  ${C_GREEN}${C_BOLD}╔══════════════════════════════════════════════════════════════╗${C_RESET}\n"
-    printf "  ${C_GREEN}║${C_RESET}  ${C_BOLD}${C_GREEN}✓ DONE!${C_RESET}                                                    ${C_GREEN}║${C_RESET}\n"
+    summary_box_line "✓ DONE!"
     printf "  ${C_GREEN}╠══════════════════════════════════════════════════════════════╣${C_RESET}\n"
-    printf "  ${C_GREEN}║${C_RESET}                                                              ${C_GREEN}║${C_RESET}\n"
-    printf "  ${C_GREEN}║${C_RESET}  ${C_DIM}%s/${C_RESET}\n" "$ws_base"
-    printf "  ${C_GREEN}║${C_RESET}    ├── ${C_CYAN}%s/${C_RESET}              ${C_DIM}spec${C_RESET}\n" "$spec_leaf"
+    summary_box_blank
+    summary_box_line "  ${ws_base}/"
+    summary_box_line "    ├── ${spec_leaf}/              spec"
 
     if [[ -n "$codebase_dir" ]]; then
         local cb_leaf
         cb_leaf=$(basename "$codebase_dir")
-        printf "  ${C_GREEN}║${C_RESET}    ├── ${C_BLUE}%s/${C_RESET}                  ${C_DIM}codebase${C_RESET}\n" "$cb_leaf"
+        summary_box_line "    ├── ${cb_leaf}/                  codebase"
     fi
 
-    printf "  ${C_GREEN}║${C_RESET}    └── ${C_WHITE}%s${C_RESET}     ${C_DIM}workspace${C_RESET}\n" "$ws_name"
-    printf "  ${C_GREEN}║${C_RESET}                                                              ${C_GREEN}║${C_RESET}\n"
+    summary_box_line "    └── ${ws_name}     workspace"
+    summary_box_blank
     printf "  ${C_GREEN}╠══════════════════════════════════════════════════════════════╣${C_RESET}\n"
-    printf "  ${C_GREEN}║${C_RESET}                                                              ${C_GREEN}║${C_RESET}\n"
-    printf "  ${C_GREEN}║${C_RESET}  ${C_BOLD}Next steps:${C_RESET}                                                ${C_GREEN}║${C_RESET}\n"
-    printf "  ${C_GREEN}║${C_RESET}    1. Open the workspace in VS Code                          ${C_GREEN}║${C_RESET}\n"
-    printf "  ${C_GREEN}║${C_RESET}    2. In Copilot Chat: ${C_CYAN}@spc-spec-director${C_RESET}                    ${C_GREEN}║${C_RESET}\n"
-    printf "  ${C_GREEN}║${C_RESET}    3. Or run ${C_CYAN}/new-spec${C_RESET} to start the specification           ${C_GREEN}║${C_RESET}\n"
-    printf "  ${C_GREEN}║${C_RESET}                                                              ${C_GREEN}║${C_RESET}\n"
+    summary_box_blank
+    summary_box_line "  Next steps:"
+    summary_box_line "    1. Open the workspace in VS Code"
+    summary_box_line "    2. In Copilot Chat: @spc-spec-director"
+    summary_box_line "    3. Or run /new-spec to start the specification"
+    summary_box_blank
     printf "  ${C_GREEN}╠══════════════════════════════════════════════════════════════╣${C_RESET}\n"
-    printf "  ${C_GREEN}║${C_RESET}                                                              ${C_GREEN}║${C_RESET}\n"
-    printf "  ${C_GREEN}║${C_RESET}  ${C_BOLD}SPEC Next Flow${C_RESET} by ${C_CYAN}LKS Next${C_RESET}                                  ${C_GREEN}║${C_RESET}\n"
-    printf "  ${C_GREEN}║${C_RESET}  ${C_DIM}Thank you for using SPEC Next Flow!${C_RESET}                      ${C_GREEN}║${C_RESET}\n"
-    printf "  ${C_GREEN}║${C_RESET}                                                              ${C_GREEN}║${C_RESET}\n"
+    summary_box_blank
+    summary_box_line "  SPEC Next Flow by LKS Next"
+    summary_box_line "  Thank you for using SPEC Next Flow!"
+    summary_box_blank
     printf "  ${C_GREEN}${C_BOLD}╚══════════════════════════════════════════════════════════════╝${C_RESET}\n"
     echo ''
 }
@@ -2034,24 +2268,33 @@ invoke_update_flow() {
     # Capture anchor row so the menu always renders at the same position
     # (prevents sub-content like changelog/file list from pushing the menu down on re-render)
     local _menu_anchor_0=0
-    if [[ -t 1 ]]; then
+    if ui_is_full_tui && [[ -t 1 ]]; then
         local _ma_s _ma_r _ma_c
-        _ma_s=$(stty -g); stty raw -echo min 0
-        printf '\033[6n'; _ma_r=""
+        _ma_s=$(stty -g </dev/tty)
+        stty raw -echo min 0 </dev/tty
+        printf '\033[6n' >/dev/tty; _ma_r=""
         while true; do
-            read -rsn1 -t 0.5 _ma_c || break
+            read -rsn1 -t 0.5 _ma_c </dev/tty || break
             _ma_r+="$_ma_c"
             [[ "$_ma_c" == "R" ]] && break
         done
-        stty "$_ma_s"
+        stty "$_ma_s" </dev/tty
         _ma_r="${_ma_r#*[}"
         _menu_anchor_0=$(( ${_ma_r%;*} - 1 ))
+    fi
+
+    local -a update_menu_context=()
+    update_menu_context+=("$(printf "${C_DIM}Installed:${C_RESET} v%s" "$local_version")")
+    if (( version_comparison == 3 )); then
+        update_menu_context+=("$(printf "${C_DIM}Latest available:${C_RESET} v%s ${C_GREEN}(already installed)${C_RESET}" "$remote_version")")
+    else
+        update_menu_context+=("$(printf "${C_DIM}Latest available:${C_RESET} v%s" "$remote_version")")
     fi
 
     local update_done=false
     while ! $update_done; do
         # Reset cursor to anchor: wipe any sub-content printed in the previous iteration
-        if [[ -t 1 ]]; then
+        if ui_is_full_tui && [[ -t 1 ]]; then
             local _term_h; _term_h=$(tput lines 2>/dev/null || echo 24)
             local _cl=$(( _term_h - _menu_anchor_0 - 2 ))
             (( _cl < 5 )) && _cl=5
@@ -2068,6 +2311,7 @@ invoke_update_flow() {
         fi
 
         local menu_choice
+        CHOICE_CONTEXT_LINES=("${update_menu_context[@]}")
         menu_choice=$(read_interactive_choice \
             "What would you like to do?" \
             0 \
@@ -2080,6 +2324,7 @@ invoke_update_flow() {
             "Shows the changelog entries between your installed version (v${local_version}) and the available version (v${remote_version})." \
             "Shows which files in your project will be overwritten by the update. Only managed SPEC Next Flow files are affected." \
             "Exit without making any changes. You can run the bootstrap again later to update.")
+        CHOICE_CONTEXT_LINES=()
 
         case "$menu_choice" in
             0)
@@ -2103,6 +2348,20 @@ invoke_update_flow() {
                     echo ''
 
                     local confirm_choice
+                    local -a dirty_choice_context=()
+                    dirty_choice_context+=("$(printf "${C_YELLOW}!! You have uncommitted changes in managed files.${C_RESET}")")
+                    local dirty_preview_count=0
+                    while IFS= read -r dirty_path; do
+                        [[ -n "$dirty_path" ]] || continue
+                        dirty_choice_context+=("$(printf "${C_DIM}%s${C_RESET}" "$dirty_path")")
+                        (( dirty_preview_count++ >= 4 )) && break
+                    done <<< "$dirty_files"
+                    if (( dirty_count > dirty_preview_count )); then
+                        dirty_choice_context+=("$(printf "${C_DIM}... and %d more${C_RESET}" "$(( dirty_count - dirty_preview_count ))")")
+                    fi
+                    dirty_choice_context+=("The update will overwrite these files.")
+                    dirty_choice_context+=("Make sure your Git repository is up to date so you can recover if needed.")
+                    CHOICE_CONTEXT_LINES=("${dirty_choice_context[@]}")
                     confirm_choice=$(read_interactive_choice \
                         "How do you want to proceed?" \
                         1 \
@@ -2111,6 +2370,7 @@ invoke_update_flow() {
                         -- \
                         "The update will proceed and overwrite the changed files. You can always use git checkout or git stash to recover them later." \
                         "Stops the update so you can commit or stash your changes first. Run the bootstrap again when ready.")
+                    CHOICE_CONTEXT_LINES=()
 
                     if [[ "$confirm_choice" == "1" ]]; then
                         echo ''
@@ -2167,7 +2427,17 @@ invoke_update_flow() {
                 echo ''
                 local cl_content
                 cl_content=$(get_remote_changelog "$local_version" "$remote_version")
-                if [[ -n "$cl_content" ]]; then
+                if ui_is_fullscreen_redraw; then
+                    local -a changelog_lines=()
+                    if [[ -n "$cl_content" ]]; then
+                        while IFS= read -r line; do
+                            changelog_lines+=("$line")
+                        done <<< "$cl_content"
+                    else
+                        changelog_lines+=("$(printf "${C_DIM}No changelog available. Check the GitHub releases page for details.${C_RESET}")")
+                    fi
+                    render_log_screen "Changelog: v${local_version} -> v${remote_version}" "${changelog_lines[@]}"
+                elif [[ -n "$cl_content" ]]; then
                     printf "  ${C_CYAN}+--- Changelog: v%s -> v%s ---+${C_RESET}\n" "$local_version" "$remote_version"
                     while IFS= read -r line; do
                         printf "  ${C_DIM}|${C_RESET}  %s\n" "$line"
@@ -2182,22 +2452,41 @@ invoke_update_flow() {
             2)
                 # VIEW FILES THAT WILL CHANGE
                 echo ''
-                printf "  ${C_CYAN}+--- Files managed by SPEC Next Flow ---+${C_RESET}\n"
-                for mp in "${MANAGED_PATHS[@]}"; do
-                    local full_path="${spec_dir}/${mp}"
-                    if [[ -d "$full_path" ]]; then
-                        local file_count
-                        file_count=$(find "$full_path" -type f 2>/dev/null | wc -l | tr -d ' ')
-                        printf "  ${C_DIM}|${C_RESET}  ${C_CYAN}%s/${C_RESET}  ${C_DIM}(%s files)${C_RESET}\n" "$mp" "$file_count"
-                    elif [[ -f "$full_path" ]]; then
-                        printf "  ${C_DIM}|${C_RESET}  %s\n" "$mp"
-                    else
-                        printf "  ${C_DIM}|${C_RESET}  ${C_GREEN}+ %s${C_RESET}  ${C_DIM}(new)${C_RESET}\n" "$mp"
-                    fi
-                done
-                printf "  ${C_CYAN}+%s+${C_RESET}\n" "$(printf '%.0s-' {1..35})"
-                echo ''
-                w_pad "$(printf "${C_DIM}These paths will be overwritten. docs/spec/** is NOT affected.${C_RESET}")"
+                if ui_is_fullscreen_redraw; then
+                    local -a file_lines=()
+                    for mp in "${MANAGED_PATHS[@]}"; do
+                        local full_path="${spec_dir}/${mp}"
+                        if [[ -d "$full_path" ]]; then
+                            local file_count
+                            file_count=$(find "$full_path" -type f 2>/dev/null | wc -l | tr -d ' ')
+                            file_lines+=("$(printf "%s/ ${C_DIM}(%s files)${C_RESET}" "$mp" "$file_count")")
+                        elif [[ -f "$full_path" ]]; then
+                            file_lines+=("$mp")
+                        else
+                            file_lines+=("$(printf "${C_GREEN}+ %s${C_RESET} ${C_DIM}(new)${C_RESET}" "$mp")")
+                        fi
+                    done
+                    file_lines+=("")
+                    file_lines+=("$(printf "${C_DIM}These paths will be overwritten. docs/spec/** is NOT affected.${C_RESET}")")
+                    render_log_screen "Files managed by SPEC Next Flow" "${file_lines[@]}"
+                else
+                    printf "  ${C_CYAN}+--- Files managed by SPEC Next Flow ---+${C_RESET}\n"
+                    for mp in "${MANAGED_PATHS[@]}"; do
+                        local full_path="${spec_dir}/${mp}"
+                        if [[ -d "$full_path" ]]; then
+                            local file_count
+                            file_count=$(find "$full_path" -type f 2>/dev/null | wc -l | tr -d ' ')
+                            printf "  ${C_DIM}|${C_RESET}  ${C_CYAN}%s/${C_RESET}  ${C_DIM}(%s files)${C_RESET}\n" "$mp" "$file_count"
+                        elif [[ -f "$full_path" ]]; then
+                            printf "  ${C_DIM}|${C_RESET}  %s\n" "$mp"
+                        else
+                            printf "  ${C_DIM}|${C_RESET}  ${C_GREEN}+ %s${C_RESET}  ${C_DIM}(new)${C_RESET}\n" "$mp"
+                        fi
+                    done
+                    printf "  ${C_CYAN}+%s+${C_RESET}\n" "$(printf '%.0s-' {1..35})"
+                    echo ''
+                    w_pad "$(printf "${C_DIM}These paths will be overwritten. docs/spec/** is NOT affected.${C_RESET}")"
+                fi
                 read_continue
                 echo ''
                 ;;
@@ -2238,14 +2527,21 @@ detect_mode() {
 # ═══════════════════════════════════════════════════════════════
 
 main() {
-    USE_TUI=$(test_tui_support)
+    UI_BACKEND=$(ui_detect_backend)
+    if ui_is_full_tui; then
+        USE_TUI=true
+    else
+        USE_TUI=false
+    fi
     UPDATE_TMP_DIR=""
 
     if $DRY_RUN; then
         printf "${C_YELLOW}[DRY RUN] No files will be created or modified.${C_RESET}\n\n"
     fi
 
-    show_header
+    if ! ui_is_fullscreen_redraw; then
+        show_header
+    fi
 
     local spec_dir
     spec_dir=$(detect_mode)
